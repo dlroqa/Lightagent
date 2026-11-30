@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 # Lightagent Desktop — reviewed dependency advisories
 
 Reviewed 2026-11-05 on row 64 (`4e940fb`), cargo-audit 0.22.2 against
