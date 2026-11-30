@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Build and render the standalone Lightagent Web UI against its own API.
 set -euo pipefail
