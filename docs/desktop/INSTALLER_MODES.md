@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 # Lightagent installer modes
 
 The public desktop installer contract has two modes.  They are product
