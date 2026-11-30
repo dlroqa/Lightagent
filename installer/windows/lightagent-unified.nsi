@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 ; Lightagent's outer Windows installer.  This is intentionally separate from
 ; Tauri's NSIS template: Tauri owns installation of the desktop bundle, while
 ; this package owns the user-visible component choice.
