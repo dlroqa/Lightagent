@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env python3
 """Static contract test for the selectable Windows installer source."""
 from pathlib import Path
