@@ -1,3 +1,4 @@
+Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Build and render the standalone Lightagent Web UI against its own API.
 set -euo pipefail
@@ -114,8 +115,13 @@ env -u LIGHTAGENT_CREDENTIAL_KEY_FILE LIGHTAGENT_HOME="$env_home" \
 env_pid=$!
 wait_for "http://127.0.0.1:$ENV_PORT/health" "the environment server" "$env_pid"
 
-# axe-core for e2e/accessibility.mjs, pinned and not saved as a dependency.
-( cd e2e && npm install --no-save --no-audit --no-fund axe-core@4.10.3 >/dev/null )
+# axe-core for e2e/accessibility.mjs is a pinned e2e dev dependency. The
+# caller must run `npm ci --prefix e2e` first; do not reach the registry during
+# an acceptance run.
+if [ ! -d e2e/node_modules/axe-core ]; then
+  echo "error: missing e2e dependencies; run npm ci --prefix e2e first" >&2
+  exit 1
+fi
 
 echo "== render in a headless browser =="
 PANEL_BASE="http://127.0.0.1:$AGENT_PORT" PANEL_ENV_BASE="http://127.0.0.1:$ENV_PORT" OUT_DIR="$OUT_DIR" \
