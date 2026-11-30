@@ -14,18 +14,16 @@ fi
 echo "== fmt =="
 cargo fmt --all --check
 echo "== clippy =="
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 echo "== test =="
-cargo test --workspace
+cargo test --locked --workspace
 
-if [ -d frontend/node_modules ]; then
-  echo "== web UI =="
-  ( cd frontend && npm run build )
-elif command -v npm >/dev/null 2>&1; then
-  echo "== web UI == skipped: run \`npm install\` in frontend/ to include it"
-else
-  echo "== web UI == skipped: npm unavailable"
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm is required for the Web UI check. Install Node.js and npm first." >&2
+  exit 1
 fi
+echo "== web UI =="
+( cd frontend && npm ci && npm run build )
 
 echo "== versions =="
 ./scripts/check-versions.sh
