@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Split a Tauri-produced Linux desktop package into the two public install
 # modes:
