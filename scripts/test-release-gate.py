@@ -276,6 +276,7 @@ class WorkflowShapeTests(unittest.TestCase):
             "test-package-linux-components.py",
             "test-macos-unified-installer.py",
             "unified_installer_smoke.py",
+            "unified-installer-smoke-${{ matrix.label }}",
             "lightagent-sidecar",
         ):
             self.assertIn(required, steps)
