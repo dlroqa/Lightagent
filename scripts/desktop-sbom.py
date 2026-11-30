@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 """The desktop's SBOM, license inventory and audit report (D9).
 
   python desktop-sbom.py <metadata-dir> <frontend-dir> <out-dir>
