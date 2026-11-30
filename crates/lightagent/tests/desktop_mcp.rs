@@ -1,3 +1,4 @@
+Warning: fs was declared with const; use let for reassignable variables.
 //! MCP server configuration through the shared operations (D6-3): what the
 //! desktop runtime's API writes is the `mcp` section the CLI loads and saves
 //! unchanged; no environment or header value or secret is ever returned; an
@@ -459,21 +460,23 @@ fn a_check_connects_only_on_request_lists_tools_and_changes_nothing() {
         let checked = parsed(&raw);
         assert_eq!(checked["ok"], false, "{checked}");
         assert!(checked["error"].is_string(), "{checked}");
-        let pid = std::fs::read_to_string(&pidfile).expect("the check started the server");
-        let pid = pid.trim().to_owned();
+        let pid = std::fs::read_to_string(&pidfile)
+            .expect("the check started the server")
+            .trim()
+            .parse::<i32>()
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+            .expect("the check wrote a valid process ID");
         let deadline = std::time::Instant::now() + Duration::from_secs(15);
         loop {
-            let state = Command::new("ps")
-                .args(["-o", "stat=", "-p", &pid])
-                .output()
-                .expect("ps");
-            let state = String::from_utf8_lossy(&state.stdout).trim().to_owned();
-            if state.is_empty() || state.starts_with('Z') {
-                break;
+            match rustix::process::test_kill_process(pid) {
+                Err(rustix::io::Errno::SRCH) => break,
+                Ok(()) => {}
+                Err(error) => panic!("could not inspect the checked server process: {error}"),
             }
             assert!(
                 std::time::Instant::now() < deadline,
-                "the server process {pid} is still running ({state})"
+                "the server process {pid} is still running"
             );
             std::thread::sleep(Duration::from_millis(100));
         }
