@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 """Static contract checks for the reusable installed-component acceptance runner."""
 
 from pathlib import Path
