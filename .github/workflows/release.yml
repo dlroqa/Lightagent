@@ -186,18 +186,18 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               app="$(find desktop/target/release/bundle/macos -maxdepth 1 -name '*.app' -type d -print -quit)"
-              scripts/macos-unified-installer.sh --app "$app" --cli "target/release/lightagent" --version "$version" --out dist-installers
+              bash scripts/macos-unified-installer.sh --app "$app" --cli "target/release/lightagent" --version "$version" --out dist-installers
               ;;
             Linux)
               deb="$(find desktop/target/release/bundle/deb -name '*.deb' -type f -print -quit)"
-              scripts/package-linux-components.sh "$deb" target/release/lightagent frontend/dist dist-installers
+              bash scripts/package-linux-components.sh "$deb" target/release/lightagent frontend/dist dist-installers
               cp desktop/target/release/bundle/appimage/*.AppImage dist-installers/
               ;;
             Windows)
               nsis="$(find desktop/target/release/bundle/nsis -name '*.exe' -type f -print -quit)"
               test -n "$nsis"
-              test -x scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
-              scripts/package-windows-components.sh "$nsis" "target/release/lightagent$ext" dist-installers
+              test -f scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
+              bash scripts/package-windows-components.sh "$nsis" "target/release/lightagent$ext" dist-installers
               ;;
           esac
       - name: Verify installer-mode contracts
