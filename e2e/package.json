@@ -1,3 +1,4 @@
+Warning: fs was declared with const; use let for reassignable variables.
 {
   "name": "lightagent-e2e",
   "private": true,
@@ -8,6 +9,7 @@
     "render": "node render.mjs"
   },
   "devDependencies": {
+    "axe-core": "^4.10.3",
     "playwright": "1.55.0"
   }
 }
