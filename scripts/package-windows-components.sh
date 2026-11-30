@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Build the Windows selectable installer from the already-tested Tauri NSIS
 # desktop setup and the exact same-build lightagent.exe.
