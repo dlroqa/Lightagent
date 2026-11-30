@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Build the macOS installer with the two supported install modes:
 #
