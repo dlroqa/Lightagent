@@ -1,0 +1,100 @@
+Warning: fs was declared with const; use let for reassignable variables.
+; Lightagent's outer Windows installer.  This is intentionally separate from
+; Tauri's NSIS template: Tauri owns installation of the desktop bundle, while
+; this package owns the user-visible component choice.
+;
+; Required makensis definitions (provided by package-windows-components.sh):
+;   CLI_PAYLOAD     matching lightagent.exe
+;   DESKTOP_SETUP   matching Tauri NSIS setup executable
+;   OUTFILE         output setup executable
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+
+!ifndef CLI_PAYLOAD
+!error "CLI_PAYLOAD must name lightagent.exe"
+!endif
+!ifndef DESKTOP_SETUP
+!error "DESKTOP_SETUP must name the matching Tauri NSIS installer"
+!endif
+!ifndef OUTFILE
+!error "OUTFILE must name the unified installer output"
+!endif
+
+Name "Lightagent"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\\Lightagent"
+RequestExecutionLevel user
+Unicode true
+
+Var DesktopSelected
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; CLI/TUI is always installed.  The desktop component is selected by default,
+; but can be deselected for a genuine CLI-only installation.
+Section "Lightagent CLI and TUI (required)" SecCli
+  SectionIn RO
+  SetOutPath "$INSTDIR\\cli"
+  File /oname=lightagent.exe "${CLI_PAYLOAD}"
+  ; A launcher is installed beside the executable. The release smoke test
+  ; invokes this file explicitly; PATH integration is deliberately not faked
+  ; by changing a user's PATH without their approval.
+  FileOpen $0 "$INSTDIR\\cli\\lightagent.cmd" w
+  FileWrite $0 "@echo off$\r$\n\"%~dp0lightagent.exe\" %*$\r$\n"
+  FileClose $0
+  WriteUninstaller "$INSTDIR\\Uninstall-Lightagent.exe"
+SectionEnd
+
+Section /o "Lightagent Desktop" SecDesktop
+  SetOutPath "$PLUGINSDIR"
+  File /oname=lightagent-desktop-setup.exe "${DESKTOP_SETUP}"
+  ; The inner Tauri installer owns the desktop host and its private sidecar.
+  ; It receives a private directory so it cannot discover or replace the CLI.
+  ExecWait '"$PLUGINSDIR\\lightagent-desktop-setup.exe" /S /D=$INSTDIR\\desktop' $0
+  ${If} $0 != 0
+    Abort "The desktop component could not be installed (exit $0)."
+  ${EndIf}
+  StrCpy $DesktopSelected "1"
+SectionEnd
+
+Function .onInit
+  ; Default to the complete Desktop + CLI/TUI mode, retaining a CLI-only opt-out.
+  SectionGetFlags ${SecDesktop} $0
+  IntOp $0 $0 | ${SF_SELECTED}
+  SectionSetFlags ${SecDesktop} $0
+  ; CI and enterprise deployment tools need a non-interactive way to prove the
+  ; same CLI-only choice that the Components page exposes.  It only controls
+  ; the optional desktop section; CLI/TUI remains read-only and required.
+  ${GetParameters} $1
+  ${GetOptions} $1 "/CLI_ONLY" $2
+  ${IfNot} ${Errors}
+    SectionGetFlags ${SecDesktop} $0
+    IntOp $0 $0 & ~${SF_SELECTED}
+    SectionSetFlags ${SecDesktop} $0
+  ${EndIf}
+FunctionEnd
+
+Section "Uninstall"
+  ; The desktop component was installed in a private child directory.  If it
+  ; exists, give its own Tauri uninstaller the chance to clean up first.
+  IfFileExists "$INSTDIR\\desktop\\uninstall.exe" 0 +3
+    ExecWait '"$INSTDIR\\desktop\\uninstall.exe" /S' $0
+    ${If} $0 != 0
+      Abort "The desktop component could not be removed (exit $0)."
+    ${EndIf}
+  Delete "$INSTDIR\\cli\\lightagent.exe"
+  Delete "$INSTDIR\\cli\\lightagent.cmd"
+  RMDir "$INSTDIR\\cli"
+  Delete "$INSTDIR\\Uninstall-Lightagent.exe"
+  RMDir "$INSTDIR"
+  ; Never delete %USERPROFILE%\\.lightagent: profiles, sessions, credentials
+  ; and configuration belong to the user, not an install component.
+SectionEnd
