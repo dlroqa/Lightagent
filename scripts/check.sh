@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env bash
 # Everything Lightagent CI runs, kept identical locally and in automation.
 set -euo pipefail
