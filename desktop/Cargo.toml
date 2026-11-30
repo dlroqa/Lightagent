@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 # Lightagent Desktop (docs/desktop/DESKTOP_ARCHITECTURE.md).
 #
 # A workspace of its own: the Tauri host and its test runtime keep their
