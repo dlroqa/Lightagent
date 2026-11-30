@@ -53,12 +53,15 @@ MPL = re.compile(r"\bMPL-2\.0\b")
 REVIEWED_WARNINGS = {
     "RUSTSEC-2024-0370": "reviewed: build time only (procedural macros of the GTK 3 bindings, Linux); no maintained release to move to",
     "RUSTSEC-2024-0429": "reviewed: fixed only in glib 0.20, which the GTK 3 bindings Tauri 2 uses on Linux cannot take; call sites: --advisory-paths",
+    "RUSTSEC-2026-0543": "reviewed: Cargo.lock records chrono only as an inactive optional serde_with dependency; --advisory-paths fails if it becomes reachable",
 }
 # Each advisory's crate, and what a call of its affected code looks like.
 ADVISORY_CODE = [
-    ("RUSTSEC-2024-0429", "glib", re.compile(r"\b(VariantStrIter|array_iter_str)\b")),
-    ("RUSTSEC-2024-0370", "proc-macro-error", None),
-    ("RUSTSEC-2026-0386", "tokio", re.compile(r"\bAsyncFd\s*::\s*(new|with_interest|try_new|try_with_interest)\b")),
+    ("RUSTSEC-2024-0429", "glib", re.compile(r"\b(VariantStrIter|array_iter_str)\b"), False),
+    ("RUSTSEC-2024-0370", "proc-macro-error", None, False),
+    ("RUSTSEC-2026-0386", "tokio", re.compile(r"\bAsyncFd\s*::\s*(new|with_interest|try_new|try_with_interest)\b"), False),
+    # Cargo records optional dependencies in Cargo.lock. chrono is optional in serde_with (pulled by tauri-utils), but no desktop target enables it. This is constrained: fail if it becomes linked.
+    ("RUSTSEC-2026-0543", "chrono", None, True),
 ]
 
 
@@ -488,29 +491,37 @@ def call_sites(metadata, root_name, crate, pattern):
 
 
 def advisory_paths(metadata_dir):
-    """Where each reviewed advisory's crate is reached, whether it is in the
-    binary or only used at build time, and the call sites of its affected
-    code in every crate the binary is built from (exact locked versions)."""
+    """Where each reviewed advisory crate is reached, and calls to affected code.
+    Inactive optional dependency exceptions fail closed if they become reachable."""
     lines = ["### Advisory crates: dependency paths and call sites (exact versions)"]
-    for advisory, crate, pattern in ADVISORY_CODE:
+    failed = []
+    for advisory, crate, pattern, must_be_unreachable in ADVISORY_CODE:
         for target in TARGETS:
             for workspace, binary in (("desktop", "lightagent-desktop"), ("root", "lightagent")):
+                if must_be_unreachable and workspace != "desktop":
+                    continue
                 metadata = load(os.path.join(metadata_dir, f"{workspace}-{target}.json"))
                 path = shortest_path(metadata, binary, crate)
                 if not path:
+                    continue
+                if must_be_unreachable:
+                    failed.append(f"{advisory} {crate} is reachable in `{binary}` for `{target}`: {" > ".join(path)}")
                     continue
                 packages = {p["id"]: p for p in metadata["packages"]}
                 in_binary = runtime_linked(metadata, binary)
                 versions = sorted({p["version"] for p in linked(metadata, binary) if p["name"] == crate})
                 built_in = any(packages[i]["name"] == crate for i in in_binary if i in packages)
                 sites = call_sites(metadata, binary, crate, pattern) if pattern else []
-                lines.append(f"- {advisory} {crate} {', '.join(versions)} in `{binary}` for `{target}`: "
-                             f"{'in the binary' if built_in else 'build time only'}; path {' > '.join(path)}"
+                lines.append(f"- {advisory} {crate} {", ".join(versions)} in `{binary}` for `{target}`: "
+                             f"{'in the binary' if built_in else 'build time only'}; path {" > ".join(path)}"
                              + (f"; call sites of the affected code: {len(sites)}" if pattern else ""))
                 lines += [f"  - {site}" for site in sites[:20]]
+    if failed:
+        lines += [f"- FAILED {item}" for item in failed]
+    else:
+        lines.append("- RUSTSEC-2026-0543 chrono is absent from every linked desktop target graph (inactive optional serde_with dependency).")
     print("\n".join(lines))
-    return 0
-
+    return 1 if failed else 0
 
 def main():
     if sys.argv[1] == "--cargo-audit":
