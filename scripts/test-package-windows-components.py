@@ -1,0 +1,33 @@
+Warning: fs was declared with const; use let for reassignable variables.
+#!/usr/bin/env python3
+"""Static contract test for the selectable Windows installer source."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class WindowsComponentsContract(unittest.TestCase):
+    def setUp(self):
+        self.template = (ROOT / "installer/windows/lightagent-unified.nsi").read_text()
+        self.script = (ROOT / "scripts/package-windows-components.sh").read_text()
+
+    def test_has_real_component_selection(self):
+        self.assertIn("MUI_PAGE_COMPONENTS", self.template)
+        self.assertIn('Section "Lightagent CLI and TUI (required)"', self.template)
+        self.assertIn('Section /o "Lightagent Desktop"', self.template)
+        self.assertIn("SectionSetFlags ${SecDesktop}", self.template)
+
+    def test_desktop_keeps_a_private_sidecar_install(self):
+        self.assertIn('/D=$INSTDIR\\\\desktop', self.template)
+        self.assertIn("The inner Tauri installer owns the desktop host and its private sidecar", self.template)
+        self.assertNotIn("lightagent-sidecar.exe\" /S /D=$INSTDIR\\\\cli", self.template)
+
+    def test_fails_closed_and_preserves_user_data(self):
+        self.assertIn('makensis is required', self.script)
+        self.assertIn('Abort "The desktop component could not be installed', self.template)
+        self.assertIn("Never delete %USERPROFILE%", self.template)
+
+
+if __name__ == "__main__":
+    unittest.main()
