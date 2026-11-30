@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 #!/usr/bin/env python3
 """Tests for release-gate.sh and the shape of .github/workflows/release.yml.
 
