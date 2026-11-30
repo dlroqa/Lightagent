@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 //! MCP server configuration through the shared operations (D6-3): what the
 //! desktop runtime's API writes is the `mcp` section the CLI loads and saves
 //! unchanged; no environment or header value or secret is ever returned; an
