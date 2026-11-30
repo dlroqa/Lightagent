@@ -209,6 +209,12 @@ jobs:
         run: |
           python3 desktop/e2e/unified_installer_smoke.py "$RUNNER_TEMP/unified-installer-smoke" dist-installers | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unified-installer-smoke-${{ matrix.label }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/unified-installer-smoke/
+      - uses: actions/upload-artifact@v7
         with:
           name: lightagent-desktop-${{ matrix.label }}
           if-no-files-found: error
