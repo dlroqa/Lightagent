@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 name: release
 
 # A pushed tag `v<version>` builds, smoke-tests and checksums every package,
