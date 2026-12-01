@@ -190,6 +190,7 @@ jobs:
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
           mkdir -p desktop/src-tauri/binaries
           cp "target/release/lightagent$ext" "desktop/src-tauri/binaries/lightagent-sidecar-$triple$ext"
+          cp "target/release/lightagent$ext" "$RUNNER_TEMP/lightagent-installer-payload$ext"
           (cd desktop && npx --yes @tauri-apps/cli@2.12.3 icon ../icon/LightagentLogo.png -o src-tauri/icons)
       - name: Build desktop bundles
         working-directory: desktop
@@ -213,7 +214,7 @@ jobs:
               nsis="$(find desktop/target/release/bundle/nsis -name '*.exe' -type f -print -quit)"
               test -n "$nsis"
               test -f scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
-              bash scripts/package-windows-components.sh "$nsis" "target/release/lightagent$ext" dist-installers
+              bash scripts/package-windows-components.sh "$nsis" "$RUNNER_TEMP/lightagent-installer-payload$ext" dist-installers
               ;;
           esac
       - name: Verify installer-mode contracts

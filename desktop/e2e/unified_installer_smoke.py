@@ -133,7 +133,16 @@ def macos_desktop_binary():
     candidates = [os.path.join(macos, name) for name in ("Lightagent", "lightagent-desktop")]
     found = [path for path in candidates if os.path.isfile(path) and os.access(path, os.X_OK)]
     if len(found) != 1:
-        raise RuntimeError(f"expected one installed macOS desktop host, found {found}")
+        entries = []
+        try:
+            entries = sorted(os.listdir(macos))
+        except OSError:
+            pass
+        receipts = run(["pkgutil", "--pkgs", "dev.lightagent.desktop"], timeout=30)
+        raise RuntimeError(
+            f"expected one installed macOS desktop host, found {found}; "
+            f"MacOS entries={entries}; desktop receipt={receipts}"
+        )
     return found[0]
 
 
