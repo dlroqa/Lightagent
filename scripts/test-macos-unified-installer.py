@@ -17,7 +17,8 @@ class MacosUnifiedInstallerTests(unittest.TestCase):
         self.assertIn('choice="desktop"', SOURCE)
         self.assertIn('Lightagent CLI and TUI', SOURCE)
         self.assertIn('Lightagent Desktop', SOURCE)
-        self.assertIn("selected=\"choices['cli'].selected\"", SOURCE)
+        self.assertIn('id="desktop"', SOURCE)
+        self.assertIn('start_selected="true"', SOURCE)
 
     def test_desktop_is_not_path_discovered(self):
         self.assertIn('bundle-owned lightagent-sidecar', SOURCE)

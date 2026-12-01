@@ -67,7 +67,7 @@ cat > "$work/Distribution.xml" <<EOF
   <choice id="cli" title="Lightagent CLI and TUI" description="The lightagent command-line and terminal interface." start_selected="true" start_enabled="true" start_visible="true">
     <pkg-ref id="dev.lightagent.cli"/>
   </choice>
-  <choice id="desktop" title="Lightagent Desktop" description="The graphical desktop app. Requires the selected CLI/TUI component." start_selected="true" start_enabled="true" start_visible="true" selected="choices['cli'].selected">
+  <choice id="desktop" title="Lightagent Desktop" description="The graphical desktop app. Requires the selected CLI/TUI component." start_selected="true" start_enabled="true" start_visible="true">
     <pkg-ref id="dev.lightagent.desktop"/>
   </choice>
   <pkg-ref id="dev.lightagent.cli" version="$version" onConclusion="none">$(basename "$cli_pkg")</pkg-ref>
