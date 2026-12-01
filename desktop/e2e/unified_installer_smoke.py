@@ -21,14 +21,15 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODES = os.path.join(HERE, "installer_modes.py")
+USER_DATA = os.path.join(HERE, "user_data.py")
 LINUX = sys.platform.startswith("linux")
 MACOS = sys.platform == "darwin"
 WINDOWS = os.name == "nt"
 
 
-def run(args, *, timeout=900):
+def run(args, *, timeout=900, env=None):
     try:
-        done = subprocess.run(args, text=True, capture_output=True, timeout=timeout)
+        done = subprocess.run(args, text=True, capture_output=True, timeout=timeout, env=env)
         return {"ok": done.returncode == 0, "exit": done.returncode,
                 "tail": ((done.stdout or "") + (done.stderr or ""))[-1200:]}
     except (OSError, subprocess.SubprocessError) as error:
@@ -57,6 +58,31 @@ def mode(out, name, cli, desktop=None, wrap=()):
     return result
 
 
+def shared_home(out, cli):
+    """Seed one home before the mode upgrade.  The per-mode runner is useful
+    for product exercise, but has its own temporary home, so it cannot prove
+    that the installer left an existing person's state alone."""
+    root = tempfile.mkdtemp(prefix="la-unified-installer-home-", dir=out)
+    home = os.path.join(root, "lightagent")
+    baseline = os.path.join(root, "baseline.json")
+    env = dict(os.environ, LIGHTAGENT_HOME=home, E2E_REQUIRE_NO_ORPHAN="1")
+    seeded = run([sys.executable, USER_DATA, "seed", cli, baseline], timeout=1200, env=env)
+    return {"env": env, "baseline": baseline, "seed": seeded}
+
+
+def preserved(out, cli, state, key, description):
+    result_path = os.path.join(out, f"{key}.json")
+    outcome = run([sys.executable, USER_DATA, "verify", cli, state["baseline"],
+                   key, description, result_path], timeout=1200, env=state["env"])
+    try:
+        with open(result_path, encoding="utf-8") as handle:
+            outcome["report"] = json.load(handle)
+    except (OSError, ValueError):
+        outcome["report"] = None
+    outcome["ok"] = outcome["ok"] and bool((outcome["report"] or {}).get("ok"))
+    return outcome
+
+
 def linux(out, artifacts):
     cli_deb = require_one(os.path.join(artifacts, "lightagent-cli_*.deb"))
     desktop_deb = require_one(os.path.join(artifacts, "lightagent-desktop_*.deb"))
@@ -66,13 +92,23 @@ def linux(out, artifacts):
     try:
         result["install_cli_only"] = run(["sudo", "apt-get", "install", "-y", os.path.abspath(cli_deb)])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
+        state = shared_home(out, cli)
+        result["seed_shared_home"] = state["seed"]
         result["install_desktop"] = run(["sudo", "apt-get", "install", "-y", os.path.abspath(desktop_deb)])
+        result["upgrade_preserves_shared_home"] = preserved(
+            out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(
             os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop,
             ("xvfb-run", "-a", "-s", "-screen 0 1280x800x24", "dbus-run-session", "--"),
         )
+        result["remove_desktop_only"] = run(["sudo", "apt-get", "remove", "-y", "lightagent-desktop"])
+        result["cli_survives_desktop_removal"] = {
+            "ok": os.path.isfile(cli) and not os.path.exists(desktop)
+        }
+        result["desktop_removal_preserves_shared_home"] = preserved(
+            out, cli, state, "after-desktop-removal", "after removing only the desktop component")
     finally:
-        result["uninstall"] = run(["sudo", "apt-get", "remove", "-y", "lightagent-desktop", "lightagent-cli"])
+        result["uninstall"] = run(["sudo", "apt-get", "remove", "-y", "lightagent-cli"])
         result["removed"] = {"ok": not os.path.exists(cli) and not os.path.exists(desktop)}
     return result
 
@@ -93,13 +129,21 @@ def macos(out, artifacts):
     try:
         result["install_cli_only"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", choices])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
+        state = shared_home(out, cli)
+        result["seed_shared_home"] = state["seed"]
         # The default distribution selection is Desktop + mandatory CLI/TUI.
         result["install_desktop"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/"])
+        result["upgrade_preserves_shared_home"] = preserved(
+            out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, app)
+        result["remove_desktop_only"] = run(["sudo", "rm", "-rf", "/Applications/Lightagent.app"])
+        result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(app)}
+        result["desktop_removal_preserves_shared_home"] = preserved(
+            out, cli, state, "after-desktop-removal", "after removing only the desktop component")
+        result["remove_cli_only"] = run(["sudo", "rm", "-f", cli])
     finally:
         result["uninstall"] = run(["sudo", "rm", "-f", cli])
-        removed_app = run(["sudo", "rm", "-rf", "/Applications/Lightagent.app"])
-        result["uninstall"]["desktop_remove"] = removed_app
+        result["uninstall"]["desktop_remove"] = run(["sudo", "rm", "-rf", "/Applications/Lightagent.app"])
         result["removed"] = {"ok": not os.path.exists(cli) and not os.path.exists(app)}
     return result
 
@@ -114,10 +158,18 @@ def windows(out, artifacts):
     try:
         result["install_cli_only"] = run([setup, "/S", "/CLI_ONLY", f"/D={root}"])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
-        uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
-        result["between_modes_uninstall"] = run([uninstaller, "/S"])
+        state = shared_home(out, cli)
+        result["seed_shared_home"] = state["seed"]
         result["install_desktop"] = run([setup, "/S", f"/D={root}"])
+        result["upgrade_preserves_shared_home"] = preserved(
+            out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop)
+        uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
+        result["remove_desktop_only"] = run([uninstaller, "/S", "/REMOVE_DESKTOP_ONLY"])
+        result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(desktop)}
+        result["desktop_removal_preserves_shared_home"] = preserved(
+            out, cli, state, "after-desktop-removal", "after removing only the desktop component")
+        result["remove_cli_only"] = run([uninstaller, "/S", "/REMOVE_CLI_ONLY"])
     finally:
         uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
         result["uninstall"] = run([uninstaller, "/S"]) if os.path.isfile(uninstaller) else {"ok": True, "skipped": True}

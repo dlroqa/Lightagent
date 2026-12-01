@@ -27,6 +27,12 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn('Abort "The desktop component could not be installed', self.template)
         self.assertIn("Never delete %USERPROFILE%", self.template)
 
+    def test_supports_component_specific_removal(self):
+        self.assertIn('"/REMOVE_DESKTOP_ONLY"', self.template)
+        self.assertIn('"/REMOVE_CLI_ONLY"', self.template)
+        self.assertIn('StrCpy $RemoveMode "desktop"', self.template)
+        self.assertIn('StrCpy $RemoveMode "cli"', self.template)
+
 
 if __name__ == "__main__":
     unittest.main()

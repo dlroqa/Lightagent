@@ -5,6 +5,7 @@ import unittest
 
 
 SOURCE = (Path(__file__).parents[1] / "desktop" / "e2e" / "installer_modes.py").read_text(encoding="utf-8")
+SMOKE = (Path(__file__).parents[1] / "desktop" / "e2e" / "unified_installer_smoke.py").read_text(encoding="utf-8")
 
 
 class InstallerModeE2eTests(unittest.TestCase):
@@ -25,6 +26,13 @@ class InstallerModeE2eTests(unittest.TestCase):
         self.assertIn('user_data.py', SOURCE)
         self.assertIn('run.py', SOURCE)
         self.assertIn('installer-mode.json', SOURCE)
+
+    def test_outer_runner_proves_upgrade_and_component_removal_preserve_data(self):
+        self.assertIn('upgrade_preserves_shared_home', SMOKE)
+        self.assertIn('desktop_removal_preserves_shared_home', SMOKE)
+        self.assertIn('remove_desktop_only', SMOKE)
+        self.assertIn('cli_survives_desktop_removal', SMOKE)
+        self.assertIn('user_data.py', SMOKE)
 
 
 if __name__ == "__main__":

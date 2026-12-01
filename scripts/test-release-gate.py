@@ -252,6 +252,13 @@ class WorkflowShapeTests(unittest.TestCase):
         self.assertIn('"$GITHUB_ENV"', step["run"])
 
     def test_checksums_require_every_package(self):
+        # Checksums downloads artifacts from both matrices.  GitHub's artifact
+        # download action only sees artifacts uploaded before this job starts,
+        # so depending on just build would make the desktop assets racy.
+        self.assertEqual(
+            self.jobs["checksums"]["needs"],
+            ["build", "desktop-installers"],
+        )
         (step,) = [s for s in self.jobs["checksums"]["steps"] if s.get("name") == "Checksums"]
         # Four standalone CLI archives, two selectable macOS packages, a
         # selected Windows installer, and Linux's CLI/desktop debs plus full

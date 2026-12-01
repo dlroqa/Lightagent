@@ -224,7 +224,10 @@ jobs:
   # file a release would attach.
   checksums:
     name: checksums
-    needs: build
+    # Both build matrices upload release assets.  Do not allow this job to
+    # start after only the CLI matrix: artifact downloads are a snapshot, so
+    # doing that could produce an incomplete SHA256SUMS file.
+    needs: [build, desktop-installers]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

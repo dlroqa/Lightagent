@@ -27,6 +27,7 @@ RequestExecutionLevel user
 Unicode true
 
 Var DesktopSelected
+Var RemoveMode
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -81,19 +82,43 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+Function un.onInit
+  ; The default is a complete uninstall. These explicit modes let managed
+  ; installs remove one public component without deleting the other.
+  ${GetParameters} $0
+  ${GetOptions} $0 "/REMOVE_DESKTOP_ONLY" $1
+  ${IfNot} ${Errors}
+    StrCpy $RemoveMode "desktop"
+  ${EndIf}
+  ${GetOptions} $0 "/REMOVE_CLI_ONLY" $1
+  ${IfNot} ${Errors}
+    ${If} $RemoveMode == "desktop"
+      Abort "Choose only one component removal mode."
+    ${EndIf}
+    StrCpy $RemoveMode "cli"
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
   ; The desktop component was installed in a private child directory.  If it
   ; exists, give its own Tauri uninstaller the chance to clean up first.
-  IfFileExists "$INSTDIR\\desktop\\uninstall.exe" 0 +3
-    ExecWait '"$INSTDIR\\desktop\\uninstall.exe" /S' $0
-    ${If} $0 != 0
-      Abort "The desktop component could not be removed (exit $0)."
-    ${EndIf}
-  Delete "$INSTDIR\\cli\\lightagent.exe"
-  Delete "$INSTDIR\\cli\\lightagent.cmd"
-  RMDir "$INSTDIR\\cli"
-  Delete "$INSTDIR\\Uninstall-Lightagent.exe"
-  RMDir "$INSTDIR"
+  ${If} $RemoveMode != "cli"
+    IfFileExists "$INSTDIR\\desktop\\uninstall.exe" 0 +3
+      ExecWait '"$INSTDIR\\desktop\\uninstall.exe" /S' $0
+      ${If} $0 != 0
+        Abort "The desktop component could not be removed (exit $0)."
+      ${EndIf}
+  ${EndIf}
+  ${If} $RemoveMode != "desktop"
+    Delete "$INSTDIR\\cli\\lightagent.exe"
+    Delete "$INSTDIR\\cli\\lightagent.cmd"
+    RMDir "$INSTDIR\\cli"
+  ${EndIf}
+  ; Retain this manager while the other component is still installed.
+  ${If} $RemoveMode == ""
+    Delete "$INSTDIR\\Uninstall-Lightagent.exe"
+    RMDir "$INSTDIR"
+  ${EndIf}
   ; Never delete %USERPROFILE%\\.lightagent: profiles, sessions, credentials
   ; and configuration belong to the user, not an install component.
 SectionEnd
