@@ -113,10 +113,11 @@ def linux(out, artifacts):
     return result
 
 
-def choice_file(out):
-    path = os.path.join(out, "cli-only-choices.plist")
+def choice_file(out, selected):
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "choices.plist")
     with open(path, "w", encoding="utf-8") as handle:
-        handle.write('''<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><array><dict><key>choiceIdentifier</key><string>desktop</string><key>choiceAttribute</key><string>selected</string><key>attributeSetting</key><integer>0</integer></dict></array></plist>\n''')
+        handle.write('''<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><array><dict><key>choiceIdentifier</key><string>desktop</string><key>choiceAttribute</key><string>selected</string><key>attributeSetting</key><integer>{}</integer></dict></array></plist>\n'''.format(1 if selected else 0))
     return path
 
 
@@ -125,14 +126,15 @@ def macos(out, artifacts):
     result = {"platform": "macos", "artifacts": [os.path.basename(pkg)]}
     cli = "/usr/local/bin/lightagent"
     app = "/Applications/Lightagent.app/Contents/MacOS/lightagent-desktop"
-    choices = choice_file(out)
+    cli_only_choices = choice_file(os.path.join(out, "cli-only"), False)
+    desktop_choices = choice_file(os.path.join(out, "desktop-and-cli"), True)
     try:
-        result["install_cli_only"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", choices])
+        result["install_cli_only"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", cli_only_choices])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
         state = shared_home(out, cli)
         result["seed_shared_home"] = state["seed"]
         # The default distribution selection is Desktop + mandatory CLI/TUI.
-        result["install_desktop"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/"])
+        result["install_desktop"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", desktop_choices])
         result["upgrade_preserves_shared_home"] = preserved(
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, app)
