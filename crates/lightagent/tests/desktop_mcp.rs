@@ -51,21 +51,36 @@ fn start(home: &Path) -> Runtime {
         .env("LIGHTAGENT_HOME", home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("start lightagent serve --desktop");
     let mut lifeline = child.stdin.take().expect("stdin");
     writeln!(lifeline, "{KEY}").expect("key");
     lifeline.flush().expect("flush");
     let stdout = child.stdout.take().expect("stdout");
+    let stderr = child.stderr.take().expect("stderr");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
         let _ = BufReader::new(stdout).read_line(&mut line);
         let _ = tx.send(line);
     });
+    let (stderr_tx, stderr_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = BufReader::new(stderr).read_to_string(&mut text);
+        let _ = stderr_tx.send(text);
+    });
     let line = rx.recv_timeout(Duration::from_secs(60)).expect("handshake");
-    let handshake: Value = serde_json::from_str(&line).expect("handshake JSON");
+    let handshake: Value = serde_json::from_str(&line).unwrap_or_else(|error| {
+        // If startup failed before the JSON handshake, its stderr is the only
+        // useful diagnostic.  In particular, constrained runners can deny a
+        // loopback bind; reporting that is much clearer than a bare JSON EOF.
+        let stderr = stderr_rx
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap_or_default();
+        panic!("handshake JSON ({error}); server stderr: {stderr}");
+    });
     let addr = handshake["addr"].as_str().expect("addr").to_owned();
     Runtime {
         child,
