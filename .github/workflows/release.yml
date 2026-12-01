@@ -196,7 +196,13 @@ jobs:
             Linux)
               deb="$(find desktop/target/release/bundle/deb -name '*.deb' -type f -print -quit)"
               bash scripts/package-linux-components.sh "$deb" target/release/lightagent frontend/dist dist-installers
-              cp desktop/target/release/bundle/appimage/*.AppImage dist-installers/
+              # Tauri may be configured to emit only a .deb for this matrix.
+              # The selectable component packages above are the tested Linux
+              # installer artifacts; stage an AppImage only when one exists.
+              appimages=(desktop/target/release/bundle/appimage/*.AppImage)
+              if [ -e "${appimages[0]}" ]; then
+                cp "${appimages[@]}" dist-installers/
+              fi
               ;;
             Windows)
               nsis="$(find desktop/target/release/bundle/nsis -name '*.exe' -type f -print -quit)"
