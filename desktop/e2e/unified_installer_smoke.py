@@ -121,11 +121,27 @@ def choice_file(out, selected):
     return path
 
 
+def macos_desktop_binary():
+    """Return the packaged host, whose name follows the app product name.
+
+    Tauri's macOS bundle may name the executable after its product name while
+    other native packages use the Cargo binary name.  These are the only two
+    supported names; accepting either verifies the installed bundle without
+    accidentally treating its private sidecar as the desktop host.
+    """
+    macos = "/Applications/Lightagent.app/Contents/MacOS"
+    candidates = [os.path.join(macos, name) for name in ("Lightagent", "lightagent-desktop")]
+    found = [path for path in candidates if os.path.isfile(path) and os.access(path, os.X_OK)]
+    if len(found) != 1:
+        raise RuntimeError(f"expected one installed macOS desktop host, found {found}")
+    return found[0]
+
+
 def macos(out, artifacts):
     pkg = require_one(os.path.join(artifacts, "lightagent-*-macos-unified.pkg"))
     result = {"platform": "macos", "artifacts": [os.path.basename(pkg)]}
     cli = "/usr/local/bin/lightagent"
-    app = "/Applications/Lightagent.app/Contents/MacOS/lightagent-desktop"
+    app_root = "/Applications/Lightagent.app"
     cli_only_choices = choice_file(os.path.join(out, "cli-only"), False)
     desktop_choices = choice_file(os.path.join(out, "desktop-and-cli"), True)
     try:
@@ -137,16 +153,17 @@ def macos(out, artifacts):
         result["install_desktop"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", desktop_choices])
         result["upgrade_preserves_shared_home"] = preserved(
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
+        app = macos_desktop_binary()
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, app)
-        result["remove_desktop_only"] = run(["sudo", "rm", "-rf", "/Applications/Lightagent.app"])
+        result["remove_desktop_only"] = run(["sudo", "rm", "-rf", app_root])
         result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(app)}
         result["desktop_removal_preserves_shared_home"] = preserved(
             out, cli, state, "after-desktop-removal", "after removing only the desktop component")
         result["remove_cli_only"] = run(["sudo", "rm", "-f", cli])
     finally:
         result["uninstall"] = run(["sudo", "rm", "-f", cli])
-        result["uninstall"]["desktop_remove"] = run(["sudo", "rm", "-rf", "/Applications/Lightagent.app"])
-        result["removed"] = {"ok": not os.path.exists(cli) and not os.path.exists(app)}
+        result["uninstall"]["desktop_remove"] = run(["sudo", "rm", "-rf", app_root])
+        result["removed"] = {"ok": not os.path.exists(cli) and not os.path.exists(app_root)}
     return result
 
 

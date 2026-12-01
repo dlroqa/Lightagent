@@ -261,10 +261,10 @@ class WorkflowShapeTests(unittest.TestCase):
         )
         (step,) = [s for s in self.jobs["checksums"]["steps"] if s.get("name") == "Checksums"]
         # Four standalone CLI archives, two selectable macOS packages, a
-        # selected Windows installer, and Linux's CLI/desktop debs plus full
-        # desktop AppImage. Keep this deliberate asset contract in sync with
-        # release.yml rather than allowing a partial desktop release.
-        self.assertEqual(int(step["env"]["PACKAGES"]), len(self.matrix()) + 6)
+        # selected Windows installer, and Linux's CLI/desktop debs. Keep this
+        # deliberate asset contract in sync with release.yml rather than
+        # allowing a partial desktop release.
+        self.assertEqual(int(step["env"]["PACKAGES"]), len(self.matrix()) + 5)
         self.assertIn('"$count" = "$PACKAGES"', step["run"])
 
     def test_desktop_installers_are_built_and_checked_per_platform(self):
