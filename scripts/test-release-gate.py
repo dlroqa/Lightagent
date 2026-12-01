@@ -277,6 +277,10 @@ class WorkflowShapeTests(unittest.TestCase):
         )
         steps = self.steps_text("desktop-installers")
         for required in (
+            # The CLI component includes frontend/dist; build:desktop alone
+            # creates dist-desktop and leaves the Linux packager without it.
+            "npm run build --prefix frontend",
+            "npm run build:desktop --prefix frontend",
             "package-linux-components.sh",
             "macos-unified-installer.sh",
             "package-windows-components.sh",
