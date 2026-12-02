@@ -35,7 +35,7 @@
     "externalBin": ["binaries/lightagent-sidecar"],
     "windows": {
       "webviewInstallMode": {
-        "type": "offlineInstaller"
+        "type": "skip"
       }
     },
     "macOS": {

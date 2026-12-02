@@ -229,7 +229,12 @@ jobs:
               # an outer-installer invocation problem in the release evidence.
               probe="$RUNNER_TEMP/lightagent-tauri-installer-probe"
               rm -rf "$probe"
-              "$nsis" /S "/D=$(cygpath -w "$probe")"
+              # A nested installer must not be able to consume the complete
+              # job allowance.  `skip` relies on WebView2 supplied by the
+              # declared Windows 10 1803+ support floor, so this direct check
+              # detects an installer regression rather than an interactive
+              # third-party runtime setup.
+              timeout 300 "$nsis" /S "/D=$(cygpath -w "$probe")"
               test -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not install its executable" >&2; exit 1; }
               "$probe/uninstall.exe" /S
               test ! -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not remove its executable" >&2; exit 1; }

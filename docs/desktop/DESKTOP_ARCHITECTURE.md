@@ -269,7 +269,7 @@ sidecar using **start-new-then-commit**:
 |---|---|---|---|---|---|
 | macOS x86_64 (priority) | `macos-15-intel` | spike §3 | macOS 15 only | **10.14 declared, unverified.** Also needs the Safari 14 system-WebKit update | Binary `minos` and `LSMinimumSystemVersion` only. **Blocked:** no hosted runner runs macOS older than 15. No allowed hosted alternative exists |
 | macOS arm64 | `macos-15` | spike §3 | macOS 15 only | 11.0 | Binary `minos` only |
-| Windows x64 | `windows-latest` | spike §3 | Windows Server image | Windows 10 1803+ (WebView2 preinstalled); older systems need the WebView2 bootstrapper | none beyond the runner image |
+| Windows x64 | `windows-latest` | spike §3 | Windows Server image | Windows 10 1803+ (WebView2 supplied by Windows); older systems are not a supported target for the unified installer | none beyond the runner image |
 | Linux x64 | `ubuntu-22.04` | spike §3 | Xvfb on 22.04 | glibc 2.35 + `libwebkit2gtk-4.1-0` | runner only |
 
 A cross-compiled or deployment-targeted binary is **not** evidence that the
