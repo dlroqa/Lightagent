@@ -34,12 +34,13 @@ out="$out_dir/lightagent-$version-windows-unified-setup.exe"
 # MSYS-style/forward-slash paths, which NSIS reports as absent despite Bash
 # having verified the payload.
 native_path() {
+  local parent absolute
+  parent="$(cd "$(dirname "$1")" && pwd -P)"
+  absolute="$parent/$(basename "$1")"
   if command -v cygpath >/dev/null 2>&1; then
-    cygpath -w "$1"
+    cygpath -w "$absolute"
   else
-    local parent
-    parent="$(cd "$(dirname "$1")" && pwd -P)"
-    printf '%s/%s\n' "$parent" "$(basename "$1")"
+    printf '%s\n' "$absolute"
   fi
 }
 
