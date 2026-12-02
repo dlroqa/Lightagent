@@ -224,6 +224,15 @@ jobs:
               test -n "$nsis"
               test -f scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
               test -s .lightagent-installer-payload/lightagent$ext || { echo "preserved Windows CLI payload is missing after desktop bundling" >&2; exit 1; }
+              # Prove the exact Tauri setup can install into an isolated path
+              # before nesting it. This separates a Tauri-package problem from
+              # an outer-installer invocation problem in the release evidence.
+              probe="$RUNNER_TEMP/lightagent-tauri-installer-probe"
+              rm -rf "$probe"
+              "$nsis" /S "/D=$(cygpath -w "$probe")"
+              test -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not install its executable" >&2; exit 1; }
+              "$probe/uninstall.exe" /S
+              test ! -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not remove its executable" >&2; exit 1; }
               bash scripts/package-windows-components.sh "$nsis" ".lightagent-installer-payload/lightagent$ext" dist-installers
               ;;
           esac
