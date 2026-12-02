@@ -48,7 +48,9 @@ Section "Lightagent CLI and TUI (required)" SecCli
   ; invokes this file explicitly; PATH integration is deliberately not faked
   ; by changing a user's PATH without their approval.
   FileOpen $0 "$INSTDIR\\cli\\lightagent.cmd" w
-  FileWrite $0 "@echo off$\r$\n\"%~dp0lightagent.exe\" %*$\r$\n"
+  ; NSIS uses $\" for a literal quote in a command argument; a backslash
+  ; would split FileWrite into extra parameters during native compilation.
+  FileWrite $0 "@echo off$\r$\n$\"%~dp0lightagent.exe$\" %*$\r$\n"
   FileClose $0
   WriteUninstaller "$INSTDIR\\Uninstall-Lightagent.exe"
 SectionEnd

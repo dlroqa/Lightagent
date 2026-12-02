@@ -35,6 +35,10 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn('StrCpy $RemoveMode "desktop"', self.template)
         self.assertIn('StrCpy $RemoveMode "cli"', self.template)
 
+    def test_launcher_uses_nsi_quote_escaping(self):
+        self.assertIn('FileWrite $0 "@echo off$\\r$\\n$\\\"%~dp0lightagent.exe$\\\" %*$\\r$\\n"', self.template)
+        self.assertNotIn('\\"%~dp0lightagent.exe\\"', self.template)
+
 
 if __name__ == "__main__":
     unittest.main()
