@@ -46,19 +46,23 @@ for command in pkgbuild productbuild; do command -v "$command" >/dev/null || { e
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/lightagent-pkg.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$out" "$work/cli-root/usr/local/bin" "$work/app-root/Applications" "$work/resources"
+mkdir -p "$out" "$work/cli-root/usr/local/bin" "$work/app-root" "$work/resources"
 cp "$cli" "$work/cli-root/usr/local/bin/lightagent"
-cp -R "$app" "$work/app-root/Applications/Lightagent.app"
+cp -R "$app" "$work/app-root/Lightagent.app"
 
 cli_pkg="$work/lightagent-cli.pkg"
 desktop_pkg="$work/lightagent-desktop.pkg"
 pkgbuild --root "$work/cli-root" --identifier dev.lightagent.cli --version "$version" --install-location / "$cli_pkg"
-pkgbuild --root "$work/app-root" --identifier dev.lightagent.desktop --version "$version" --install-location / "$desktop_pkg"
+# An app bundle is not a generic destination-root payload.  Building it as an
+# application component gives Installer its explicit /Applications base and
+# bundle metadata, so the selected desktop choice writes the actual app rather
+# than merely registering files in the component receipt.
+pkgbuild --component "$work/app-root/Lightagent.app" --identifier dev.lightagent.desktop --version "$version" --install-location /Applications "$desktop_pkg"
 # A receipt alone is not enough: assert the component package really carries
 # the desktop host before embedding it in the selectable distribution.
 payload_files="$work/desktop-payload-files.txt"
 pkgutil --payload-files "$desktop_pkg" | tee "$payload_files"
-grep -Eq '^(\./)?Applications/Lightagent\.app/Contents/MacOS/(Lightagent|lightagent-desktop)$' "$payload_files" || {
+grep -Eq '^(\./)?Lightagent\.app/Contents/MacOS/(Lightagent|lightagent-desktop)$' "$payload_files" || {
   echo "desktop component package does not contain its host executable" >&2
   cat "$payload_files" >&2
   exit 1

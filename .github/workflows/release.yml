@@ -190,16 +190,17 @@ jobs:
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
           mkdir -p desktop/src-tauri/binaries
           cp "target/release/lightagent$ext" "desktop/src-tauri/binaries/lightagent-sidecar-$triple$ext"
+          # Tauri consumes the staged sidecar while bundling. Preserve the
+          # separately selectable public CLI from its authoritative output
+          # before that operation, under the exact NSIS payload basename.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$RUNNER_TEMP/lightagent-installer-payload"
+            cp "target/release/lightagent.exe" "$RUNNER_TEMP/lightagent-installer-payload/lightagent.exe"
+          fi
           (cd desktop && npx --yes @tauri-apps/cli@2.12.3 icon ../icon/LightagentLogo.png -o src-tauri/icons)
       - name: Build desktop bundles
         working-directory: desktop
         run: npx --yes @tauri-apps/cli@2.12.3 build --ci --bundles ${{ matrix.bundles }}
-      - name: Stage Windows CLI payload after desktop bundle
-        if: runner.os == 'Windows'
-        run: |
-          triple="$(rustc -vV | sed -n 's/^host: //p')"
-          mkdir -p "$RUNNER_TEMP/lightagent-installer-payload"
-          cp "desktop/src-tauri/binaries/lightagent-sidecar-$triple.exe" "$RUNNER_TEMP/lightagent-installer-payload/lightagent.exe"
       - name: Produce selected installer artifacts
         run: |
           set -euo pipefail
