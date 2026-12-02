@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Static contract test for the selectable Windows installer source."""
+import json
 from pathlib import Path
 import unittest
 
@@ -10,6 +11,7 @@ class WindowsComponentsContract(unittest.TestCase):
     def setUp(self):
         self.template = (ROOT / "installer/windows/lightagent-unified.nsi").read_text()
         self.script = (ROOT / "scripts/package-windows-components.sh").read_text()
+        self.tauri = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text())
 
     def test_has_real_component_selection(self):
         self.assertIn("MUI_PAGE_COMPONENTS", self.template)
@@ -38,6 +40,10 @@ class WindowsComponentsContract(unittest.TestCase):
     def test_launcher_uses_nsi_quote_escaping(self):
         self.assertIn('FileWrite $0 "@echo off$\\r$\\n$\\\"%~dp0lightagent.exe$\\\" %*$\\r$\\n"', self.template)
         self.assertNotIn('\\"%~dp0lightagent.exe\\"', self.template)
+
+    def test_desktop_installer_has_no_network_bootstrapper_dependency(self):
+        mode = self.tauri["bundle"]["windows"]["webviewInstallMode"]
+        self.assertEqual(mode, {"type": "offlineInstaller"})
 
 
 if __name__ == "__main__":
