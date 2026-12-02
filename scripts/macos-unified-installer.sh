@@ -53,11 +53,33 @@ cp -R "$app" "$work/app-root/Lightagent.app"
 cli_pkg="$work/lightagent-cli.pkg"
 desktop_pkg="$work/lightagent-desktop.pkg"
 pkgbuild --root "$work/cli-root" --identifier dev.lightagent.cli --version "$version" --install-location / "$cli_pkg"
-# An app bundle is not a generic destination-root payload.  Building it as an
-# application component gives Installer its explicit /Applications base and
-# bundle metadata, so the selected desktop choice writes the actual app rather
-# than merely registering files in the component receipt.
-pkgbuild --component "$work/app-root/Lightagent.app" --identifier dev.lightagent.desktop --version "$version" --install-location /Applications "$desktop_pkg"
+# A component package made directly from an app bundle is relocatable by
+# default. During CI it finds the build-tree copy of the same bundle and
+# updates that copy, leaving a receipt but no /Applications app. Package the
+# explicit destination root instead and mark this app non-relocatable, so a
+# selected desktop choice always writes precisely /Applications/Lightagent.app.
+cat > "$work/desktop-components.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+  <dict>
+    <key>RootRelativeBundlePath</key>
+    <string>Lightagent.app</string>
+    <key>BundleIsRelocatable</key>
+    <false/>
+    <key>BundleIsVersionChecked</key>
+    <false/>
+    <key>BundleHasStrictIdentifier</key>
+    <true/>
+    <key>BundleOverwriteAction</key>
+    <string>upgrade</string>
+  </dict>
+</array>
+</plist>
+EOF
+plutil -lint "$work/desktop-components.plist" >/dev/null
+pkgbuild --root "$work/app-root" --component-plist "$work/desktop-components.plist" --identifier dev.lightagent.desktop --version "$version" --install-location /Applications "$desktop_pkg"
 # A receipt alone is not enough: assert the component package really carries
 # the desktop host before embedding it in the selectable distribution.
 payload_files="$work/desktop-payload-files.txt"

@@ -24,10 +24,14 @@ class MacosUnifiedInstallerTests(unittest.TestCase):
         self.assertIn('<choice id="desktop"', SOURCE)
         self.assertIn('<pkg-ref id="dev.lightagent.desktop"/>', SOURCE)
 
-    def test_desktop_uses_application_component_packaging(self):
-        self.assertIn('--component "$work/app-root/Lightagent.app"', SOURCE)
+    def test_desktop_uses_non_relocatable_application_component_packaging(self):
+        self.assertIn('--root "$work/app-root"', SOURCE)
+        self.assertIn('--component-plist "$work/desktop-components.plist"', SOURCE)
+        self.assertIn('<key>BundleIsRelocatable</key>', SOURCE)
+        self.assertIn('<false/>', SOURCE)
+        self.assertIn('<string>Lightagent.app</string>', SOURCE)
         self.assertIn('--install-location /Applications', SOURCE)
-        self.assertNotIn('--root "$work/app-root"', SOURCE)
+        self.assertIn('updates that copy, leaving a receipt but no /Applications app', SOURCE)
 
     def test_desktop_is_not_path_discovered(self):
         self.assertIn('bundle-owned lightagent-sidecar', SOURCE)

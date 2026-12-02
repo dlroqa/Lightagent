@@ -29,11 +29,25 @@ version="$("$cli" --version | awk 'NR==1 {print $2}')"
 out="$out_dir/lightagent-$version-windows-unified-setup.exe"
 
 # Passing absolute paths makes the build independent of the Tauri target
-# directory. makensis exits non-zero for a malformed template or payload.
+# directory. On GitHub's Windows runners this script is executed by Git Bash,
+# while makensis is a native process: pass Windows-native paths rather than
+# MSYS-style/forward-slash paths, which NSIS reports as absent despite Bash
+# having verified the payload.
+native_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "$1"
+  else
+    local parent
+    parent="$(cd "$(dirname "$1")" && pwd -P)"
+    printf '%s/%s\n' "$parent" "$(basename "$1")"
+  fi
+}
+
+# makensis exits non-zero for a malformed template or payload.
 makensis \
-  -DCLI_PAYLOAD="$(cd "$(dirname "$cli")" && pwd)/$(basename "$cli")" \
-  -DDESKTOP_SETUP="$(cd "$(dirname "$desktop_setup")" && pwd)/$(basename "$desktop_setup")" \
-  -DOUTFILE="$(cd "$out_dir" && pwd)/$(basename "$out")" \
+  -DCLI_PAYLOAD="$(native_path "$cli")" \
+  -DDESKTOP_SETUP="$(native_path "$desktop_setup")" \
+  -DOUTFILE="$(native_path "$out")" \
   "$template" >/dev/null
 [ -s "$out" ] || { echo "NSIS did not create $out" >&2; exit 1; }
 printf '%s\n' "$out"

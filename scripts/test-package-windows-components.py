@@ -24,6 +24,8 @@ class WindowsComponentsContract(unittest.TestCase):
 
     def test_fails_closed_and_preserves_user_data(self):
         self.assertIn('makensis is required', self.script)
+        self.assertIn('cygpath -w', self.script)
+        self.assertIn('native paths rather than', self.script)
         self.assertIn('Abort "The desktop component could not be installed', self.template)
         self.assertIn("Never delete %USERPROFILE%", self.template)
 
