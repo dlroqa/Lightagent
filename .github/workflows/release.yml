@@ -197,6 +197,7 @@ jobs:
       - name: Stage Windows CLI payload after desktop bundle
         if: runner.os == 'Windows'
         run: |
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
           mkdir -p "$RUNNER_TEMP/lightagent-installer-payload"
           cp "desktop/src-tauri/binaries/lightagent-sidecar-$triple.exe" "$RUNNER_TEMP/lightagent-installer-payload/lightagent.exe"
       - name: Produce selected installer artifacts

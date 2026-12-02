@@ -20,6 +20,10 @@ class MacosUnifiedInstallerTests(unittest.TestCase):
         self.assertIn('id="desktop"', SOURCE)
         self.assertIn('start_selected="true"', SOURCE)
 
+    def test_desktop_component_is_tied_to_its_choice(self):
+        self.assertIn('<choice id="desktop"', SOURCE)
+        self.assertIn('<pkg-ref id="dev.lightagent.desktop"/>', SOURCE)
+
     def test_desktop_is_not_path_discovered(self):
         self.assertIn('bundle-owned lightagent-sidecar', SOURCE)
         self.assertNotIn('which lightagent', SOURCE)

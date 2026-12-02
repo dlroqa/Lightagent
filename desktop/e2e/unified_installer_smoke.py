@@ -121,7 +121,7 @@ def choice_file(out, selected):
     return path
 
 
-def macos_desktop_binary():
+def macos_desktop_binary(result):
     """Return the packaged host, whose name follows the app product name.
 
     Tauri's macOS bundle may name the executable after its product name while
@@ -138,10 +138,16 @@ def macos_desktop_binary():
             entries = sorted(os.listdir(macos))
         except OSError:
             pass
-        receipts = run(["pkgutil", "--pkgs", "dev.lightagent.desktop"], timeout=30)
+        result["desktop_host_diagnostic"] = {
+            "app_exists": os.path.isdir("/Applications/Lightagent.app"),
+            "macos_entries": entries,
+            "receipt": run(["pkgutil", "--pkg-info", "dev.lightagent.desktop"], timeout=30),
+            "receipt_files": run(["pkgutil", "--files", "dev.lightagent.desktop"], timeout=30),
+            "app_tree": run(["find", "/Applications/Lightagent.app", "-maxdepth", "3", "-print"], timeout=30),
+        }
         raise RuntimeError(
             f"expected one installed macOS desktop host, found {found}; "
-            f"MacOS entries={entries}; desktop receipt={receipts}"
+            f"MacOS entries={entries}; diagnostic={result['desktop_host_diagnostic']}"
         )
     return found[0]
 
@@ -156,19 +162,26 @@ def macos(out, artifacts):
     try:
         result["install_cli_only"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", cli_only_choices])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
+        result["cli_only_has_no_desktop"] = {"ok": not os.path.exists(app_root)}
         state = shared_home(out, cli)
         result["seed_shared_home"] = state["seed"]
         # The default distribution selection is Desktop + mandatory CLI/TUI.
+        result["desktop_choice_resolution"] = run([
+            "installer", "-showChoicesAfterApplyingChangesXML", desktop_choices,
+            "-pkg", pkg, "-target", "/",
+        ])
         result["install_desktop"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", desktop_choices])
         result["upgrade_preserves_shared_home"] = preserved(
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
-        app = macos_desktop_binary()
+        app = macos_desktop_binary(result)
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, app)
         result["remove_desktop_only"] = run(["sudo", "rm", "-rf", app_root])
         result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(app)}
         result["desktop_removal_preserves_shared_home"] = preserved(
             out, cli, state, "after-desktop-removal", "after removing only the desktop component")
         result["remove_cli_only"] = run(["sudo", "rm", "-f", cli])
+    except Exception as error:
+        result["fatal"] = repr(error)
     finally:
         result["uninstall"] = run(["sudo", "rm", "-f", cli])
         result["uninstall"]["desktop_remove"] = run(["sudo", "rm", "-rf", app_root])
@@ -210,10 +223,12 @@ def main(argv):
         raise SystemExit(__doc__.strip())
     out, artifacts = map(os.path.abspath, argv[1:])
     os.makedirs(out, exist_ok=True)
+    result = {}
     try:
         result = linux(out, artifacts) if LINUX else macos(out, artifacts) if MACOS else windows(out, artifacts)
     except Exception as error:
-        result = {"platform": sys.platform, "fatal": repr(error)}
+        result["platform"] = sys.platform
+        result["fatal"] = repr(error)
     checks = [value for value in result.values() if isinstance(value, dict) and "ok" in value]
     result["ok"] = not result.get("fatal") and bool(checks) and all(check["ok"] for check in checks)
     with open(os.path.join(out, "unified-installer-smoke.json"), "w", encoding="utf-8") as handle:
