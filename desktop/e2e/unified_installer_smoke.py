@@ -163,6 +163,12 @@ def macos(out, artifacts):
         result["install_cli_only"] = run(["sudo", "installer", "-pkg", pkg, "-target", "/", "-applyChoiceChangesXML", cli_only_choices])
         result["cli_only"] = mode(os.path.join(out, "cli-only"), "cli-only", cli)
         result["cli_only_has_no_desktop"] = {"ok": not os.path.exists(app_root)}
+        desktop_receipt = run(["pkgutil", "--pkg-info", "dev.lightagent.desktop"], timeout=30)
+        result["desktop_receipt_after_cli_only"] = {
+            "ok": not desktop_receipt["ok"],
+            "receipt_present": desktop_receipt["ok"],
+            "probe": desktop_receipt,
+        }
         state = shared_home(out, cli)
         result["seed_shared_home"] = state["seed"]
         # The default distribution selection is Desktop + mandatory CLI/TUI.

@@ -193,9 +193,12 @@ jobs:
           # Tauri consumes the staged sidecar while bundling. Preserve the
           # separately selectable public CLI from its authoritative output
           # before that operation, under the exact NSIS payload basename.
+          # Keep it inside the checkout: the temporary runner directory is
+          # also used by the Tauri/Node tooling and was removed before NSIS
+          # consumed the payload in the native Windows job.
           if [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p "$RUNNER_TEMP/lightagent-installer-payload"
-            cp "target/release/lightagent.exe" "$RUNNER_TEMP/lightagent-installer-payload/lightagent.exe"
+            mkdir -p .lightagent-installer-payload
+            cp "target/release/lightagent.exe" .lightagent-installer-payload/lightagent.exe
           fi
           (cd desktop && npx --yes @tauri-apps/cli@2.12.3 icon ../icon/LightagentLogo.png -o src-tauri/icons)
       - name: Build desktop bundles
@@ -220,7 +223,8 @@ jobs:
               nsis="$(find desktop/target/release/bundle/nsis -name '*.exe' -type f -print -quit)"
               test -n "$nsis"
               test -f scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
-              bash scripts/package-windows-components.sh "$nsis" "$RUNNER_TEMP/lightagent-installer-payload/lightagent$ext" dist-installers
+              test -s .lightagent-installer-payload/lightagent$ext || { echo "preserved Windows CLI payload is missing after desktop bundling" >&2; exit 1; }
+              bash scripts/package-windows-components.sh "$nsis" ".lightagent-installer-payload/lightagent$ext" dist-installers
               ;;
           esac
       - name: Verify installer-mode contracts
