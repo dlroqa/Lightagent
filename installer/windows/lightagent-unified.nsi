@@ -64,13 +64,16 @@ Section /o "Lightagent Desktop" SecDesktop
   ; through `-Command` reduced it to a bare "&" on the Windows runner, while
   ; launching it directly via nsExec returned `error` before the child began.
   ; `-File` has one simple path argument, so neither parser has to preserve a
-  ; nested command expression or a PowerShell variable.
-  FileOpen $2 "$PLUGINSDIR\run-desktop-setup.ps1" w
+  ; nested command expression or a PowerShell variable.  NSIS can clean its
+  ; plugin directory before PowerShell resolves a -File argument, so stage the
+  ; short-lived launcher in the already-created outer installation directory.
+  FileOpen $2 "$INSTDIR\run-desktop-setup.ps1" w
   FileWrite $2 "& $\"$PLUGINSDIR\lightagent-desktop-setup.exe$\" /S /D=$INSTDIR\desktop$\r$\n"
   FileClose $2
-  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\run-desktop-setup.ps1"'
+  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\run-desktop-setup.ps1"'
   Pop $0
   Pop $1
+  Delete "$INSTDIR\run-desktop-setup.ps1"
   ; Capture the nested-launch result in the selected installation directory.
   ; The outer setup is normally silent, so this is the durable evidence used
   ; by the release smoke test if the child setup fails on a native runner.
