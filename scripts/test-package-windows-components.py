@@ -19,7 +19,8 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn("SectionSetFlags ${SecDesktop}", self.template)
 
     def test_desktop_keeps_a_private_sidecar_install(self):
-        self.assertIn('/D=$INSTDIR\\\\desktop', self.template)
+        self.assertIn("$destination = ''$INSTDIR\\\\desktop''", self.template)
+        self.assertIn("-ArgumentList @(''/S'', \\\"/D=$destination\\\")", self.template)
         self.assertIn("The inner Tauri installer owns the desktop host and its private sidecar", self.template)
         self.assertNotIn("lightagent-sidecar.exe\" /S /D=$INSTDIR\\\\cli", self.template)
 

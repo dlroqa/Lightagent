@@ -60,7 +60,13 @@ Section /o "Lightagent Desktop" SecDesktop
   File /oname=lightagent-desktop-setup.exe "${DESKTOP_SETUP}"
   ; The inner Tauri installer owns the desktop host and its private sidecar.
   ; It receives a private directory so it cannot discover or replace the CLI.
-  ExecWait '"$PLUGINSDIR\\lightagent-desktop-setup.exe" /S /D=$INSTDIR\\desktop' $0
+  ; Launch through Windows' native process API.  The Tauri setup accepts the
+  ; same argument vector in the release preflight; passing it through NSIS's
+  ; ExecWait command-line parser caused the nested setup to exit 2 even though
+  ; the exact setup succeeds when started natively.
+  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$setup = ''$PLUGINSDIR\\lightagent-desktop-setup.exe''; $destination = ''$INSTDIR\\desktop''; $process = Start-Process -FilePath $setup -ArgumentList @(''/S'', \"/D=$destination\") -Wait -PassThru; exit $process.ExitCode"'
+  Pop $0
+  Pop $1
   ${If} $0 != 0
     Abort "The desktop component could not be installed (exit $0)."
   ${EndIf}
