@@ -217,6 +217,10 @@ def windows(out, artifacts):
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop)
         uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
         result["remove_desktop_only"] = run([uninstaller, "/S", "/REMOVE_DESKTOP_ONLY"])
+        removal_diagnostic = os.path.join(root, "uninstall-diagnostic.txt")
+        if os.path.isfile(removal_diagnostic):
+            with open(removal_diagnostic, encoding="utf-8", errors="replace") as handle:
+                result["desktop_removal_diagnostic"] = handle.read()[-4000:]
         result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(desktop)}
         result["desktop_removal_preserves_shared_home"] = preserved(
             out, cli, state, "after-desktop-removal", "after removing only the desktop component")

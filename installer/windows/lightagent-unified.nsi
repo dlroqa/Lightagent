@@ -117,6 +117,15 @@ Function un.onInit
     ${EndIf}
     StrCpy $RemoveMode "cli"
   ${EndIf}
+  ; Keep a short-lived state record for component-only removals.  The release
+  ; smoke test reads this before the final full uninstall.  It makes a failed
+  ; CLI-survival assertion attributable to either argument parsing or removal
+  ; behavior rather than masking it as a generic lifecycle failure.
+  ${If} $RemoveMode != ""
+    FileOpen $2 "$INSTDIR\\uninstall-diagnostic.txt" w
+    FileWrite $2 "command_line=$CMDLINE$\r$\nremove_mode=$RemoveMode$\r$\n"
+    FileClose $2
+  ${EndIf}
 FunctionEnd
 
 Section "Uninstall"
@@ -142,6 +151,7 @@ Section "Uninstall"
   ; Retain this manager while the other component is still installed.
   ${If} $RemoveMode == ""
     Delete "$INSTDIR\\Uninstall-Lightagent.exe"
+    Delete "$INSTDIR\\uninstall-diagnostic.txt"
     RMDir "$INSTDIR"
   ${EndIf}
   ; Never delete %USERPROFILE%\\.lightagent: profiles, sessions, credentials
