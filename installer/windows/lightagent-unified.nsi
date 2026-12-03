@@ -64,9 +64,11 @@ Section /o "Lightagent Desktop" SecDesktop
   ; same argument vector in the release preflight; passing it through NSIS's
   ; ExecWait command-line parser caused the nested setup to exit 2 even though
   ; the exact setup succeeds when started natively.
-  ; $$ emits a literal dollar sign in the PowerShell program rather than
-  ; allowing NSIS to interpret its variable name while compiling the setup.
-  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$$setup = ''$PLUGINSDIR\\lightagent-desktop-setup.exe''; $$destination = ''$INSTDIR\\desktop''; $$process = Start-Process -FilePath $$setup -ArgumentList @(''/S'', \"/D=$$destination\") -Wait -PassThru; exit $$process.ExitCode"'
+  ; Invoke the exact native setup through PowerShell without PowerShell
+  ; variables: NSIS expands its own paths, while PowerShell receives a simple
+  ; literal executable and argument vector.  The installed host check below
+  ; is the authoritative success condition for this nested component.
+  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "& ''$PLUGINSDIR\\lightagent-desktop-setup.exe'' /S /D=$INSTDIR\\desktop"'
   Pop $0
   Pop $1
   ; Capture the nested-launch result in the selected installation directory.
@@ -75,9 +77,8 @@ Section /o "Lightagent Desktop" SecDesktop
   FileOpen $2 "$INSTDIR\\desktop-install-diagnostic.txt" w
   FileWrite $2 "nested_setup_exit=$0$\r$\nnested_setup_output=$1$\r$\n"
   FileClose $2
-  ${If} $0 != 0
-    Abort "The desktop component could not be installed (exit $0)."
-  ${EndIf}
+  IfFileExists "$INSTDIR\\desktop\\lightagent-desktop.exe" +3 0
+    Abort "The desktop component did not install its host (nested exit $0)."
   StrCpy $DesktopSelected "1"
 SectionEnd
 

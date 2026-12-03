@@ -19,8 +19,8 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn("SectionSetFlags ${SecDesktop}", self.template)
 
     def test_desktop_keeps_a_private_sidecar_install(self):
-        self.assertIn("$$destination = ''$INSTDIR\\\\desktop''", self.template)
-        self.assertIn("-ArgumentList @(''/S'', \\\"/D=$$destination\\\")", self.template)
+        self.assertIn("''$PLUGINSDIR\\\\lightagent-desktop-setup.exe'' /S /D=$INSTDIR\\\\desktop", self.template)
+        self.assertIn('desktop\\\\lightagent-desktop.exe', self.template)
         self.assertIn('desktop-install-diagnostic.txt', self.template)
         self.assertIn("The inner Tauri installer owns the desktop host and its private sidecar", self.template)
         self.assertNotIn("lightagent-sidecar.exe\" /S /D=$INSTDIR\\\\cli", self.template)
@@ -29,7 +29,7 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn('makensis is required', self.script)
         self.assertIn('cygpath -w', self.script)
         self.assertIn('native paths rather than', self.script)
-        self.assertIn('Abort "The desktop component could not be installed', self.template)
+        self.assertIn('Abort "The desktop component did not install its host', self.template)
         self.assertIn("Never delete %USERPROFILE%", self.template)
 
     def test_supports_component_specific_removal(self):
