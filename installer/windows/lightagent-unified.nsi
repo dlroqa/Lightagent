@@ -102,9 +102,12 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Function un.onInit
+Section "Uninstall"
   ; The default is a complete uninstall. These explicit modes let managed
-  ; installs remove one public component without deleting the other.
+  ; installs remove one public component without deleting the other.  Do this
+  ; in the uninstall section instead of un.onInit: NSIS can hand off a running
+  ; uninstaller before its section executes, which loses callback-held state.
+  StrCpy $RemoveMode ""
   ${GetParameters} $0
   ${GetOptions} $0 "/REMOVE_DESKTOP_ONLY" $1
   ${IfNot} ${Errors}
@@ -122,9 +125,6 @@ Function un.onInit
   FileOpen $2 "$LOCALAPPDATA\\lightagent-uninstall-diagnostic.txt" w
   FileWrite $2 "parameters=$0$\r$\nremove_mode=$RemoveMode$\r$\n"
   FileClose $2
-FunctionEnd
-
-Section "Uninstall"
   ; The desktop component was installed in a private child directory.  If it
   ; exists, give its own Tauri uninstaller the chance to clean up first.
   ${If} $RemoveMode != "cli"
