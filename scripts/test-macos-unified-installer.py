@@ -44,6 +44,12 @@ class MacosUnifiedInstallerTests(unittest.TestCase):
         self.assertIn('mode: unsigned', SOURCE)
         self.assertNotIn('notarytool submit', SOURCE)
 
+    def test_release_asset_name_preserves_the_native_architecture(self):
+        self.assertIn('arch=$(uname -m)', SOURCE)
+        self.assertIn('arm64|x86_64', SOURCE)
+        self.assertIn('lightagent-$version-macos-$arch-unified.pkg', SOURCE)
+        self.assertIn('shared filename would silently overwrite one', SOURCE)
+
 
 if __name__ == '__main__':
     unittest.main()

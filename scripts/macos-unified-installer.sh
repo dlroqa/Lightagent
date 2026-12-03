@@ -18,7 +18,7 @@ usage() {
 usage: scripts/macos-unified-installer.sh --app APP --cli BIN --version VERSION --out DIR
 
 APP is a staged Lightagent.app; BIN is the matching lightagent executable.
-The resulting Lightagent-VERSION-macos-unified.pkg always installs the CLI.
+The resulting Lightagent-VERSION-macos-ARCH-unified.pkg always installs the CLI.
 The installer UI defaults to also installing the Desktop application, which
 the user may deselect for CLI-only installation.
 EOF
@@ -41,6 +41,15 @@ done
 [ -d "$app" ] || { echo "missing app bundle: $app" >&2; exit 2; }
 [ -x "$cli" ] || { echo "missing executable CLI: $cli" >&2; exit 2; }
 [ -n "$version" ] && [ -n "$out" ] || { usage >&2; exit 2; }
+
+# The x86_64 and arm64 CI runners both produce a selectable macOS package.
+# Keep their release asset names distinct: the checksums job merges artifacts
+# into one directory, where a shared filename would silently overwrite one.
+arch=$(uname -m)
+case "$arch" in
+  arm64|x86_64) ;;
+  *) echo "unsupported macOS architecture: $arch" >&2; exit 2 ;;
+esac
 
 for command in pkgbuild productbuild; do command -v "$command" >/dev/null || { echo "missing macOS packaging command: $command" >&2; exit 2; }; done
 
@@ -110,7 +119,7 @@ cat > "$work/Distribution.xml" <<EOF
 </installer-gui-script>
 EOF
 cp "$cli_pkg" "$desktop_pkg" "$work/resources/"
-result="$out/lightagent-$version-macos-unified.pkg"
+result="$out/lightagent-$version-macos-$arch-unified.pkg"
 productbuild --distribution "$work/Distribution.xml" --package-path "$work/resources" "$result"
 
 echo "created $result"
