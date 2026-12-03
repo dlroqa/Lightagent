@@ -229,14 +229,32 @@ jobs:
               # an outer-installer invocation problem in the release evidence.
               probe="$RUNNER_TEMP/lightagent-tauri-installer-probe"
               rm -rf "$probe"
-              # A nested installer must not be able to consume the complete
-              # job allowance.  `skip` relies on WebView2 supplied by the
-              # declared Windows 10 1803+ support floor, so this direct check
-              # detects an installer regression rather than an interactive
-              # third-party runtime setup.
-              timeout 300 "$nsis" /S "/D=$(cygpath -w "$probe")"
+              # Invoke the Windows executable through PowerShell, rather than
+              # Git Bash: MSYS path conversion can alter NSIS's special /D=
+              # argument.  A bounded native process makes that distinction
+              # observable without consuming the complete job allowance.
+              export LIGHTAGENT_TAURI_SETUP="$(cygpath -w "$nsis")"
+              export LIGHTAGENT_TAURI_PROBE="$(cygpath -w "$probe")"
+              powershell.exe -NoProfile -NonInteractive -Command '
+                $setup = $env:LIGHTAGENT_TAURI_SETUP
+                $destination = $env:LIGHTAGENT_TAURI_PROBE
+                $process = Start-Process -FilePath $setup -ArgumentList @("/S", "/D=$destination") -PassThru
+                if (-not $process.WaitForExit(300000)) {
+                  Stop-Process -Id $process.Id -Force
+                  exit 124
+                }
+                exit $process.ExitCode
+              '
               test -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not install its executable" >&2; exit 1; }
-              "$probe/uninstall.exe" /S
+              powershell.exe -NoProfile -NonInteractive -Command '
+                $uninstaller = Join-Path $env:LIGHTAGENT_TAURI_PROBE "uninstall.exe"
+                $process = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -PassThru
+                if (-not $process.WaitForExit(300000)) {
+                  Stop-Process -Id $process.Id -Force
+                  exit 124
+                }
+                exit $process.ExitCode
+              '
               test ! -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not remove its executable" >&2; exit 1; }
               bash scripts/package-windows-components.sh "$nsis" ".lightagent-installer-payload/lightagent$ext" dist-installers
               ;;
