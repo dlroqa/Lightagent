@@ -60,13 +60,15 @@ Section /o "Lightagent Desktop" SecDesktop
   File /oname=lightagent-desktop-setup.exe "${DESKTOP_SETUP}"
   ; The inner Tauri installer owns the desktop host and its private sidecar.
   ; It receives a private directory so it cannot discover or replace the CLI.
-  ; Invoke the verified native setup directly.  A PowerShell -Command wrapper
-  ; adds a second parser: on the Windows runner it reduced the command to a
-  ; bare "&" before the Tauri setup could start.  nsExec receives the native
-  ; executable and its silent arguments as one command line and waits for it.
-  ; The installed-host check below remains the authoritative success condition
-  ; for this nested component, rather than trusting only the exit status.
-  nsExec::ExecToStack '"$PLUGINSDIR\\lightagent-desktop-setup.exe" /S /D=$INSTDIR\\desktop'
+  ; Keep the native setup invocation in a generated .ps1 file.  Passing it
+  ; through `-Command` reduced it to a bare "&" on the Windows runner, while
+  ; launching it directly via nsExec returned `error` before the child began.
+  ; `-File` has one simple path argument, so neither parser has to preserve a
+  ; nested command expression or a PowerShell variable.
+  FileOpen $2 "$PLUGINSDIR\\run-desktop-setup.ps1" w
+  FileWrite $2 "& $\"$PLUGINSDIR\\lightagent-desktop-setup.exe$\" /S /D=$INSTDIR\\desktop$\r$\n"
+  FileClose $2
+  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\\run-desktop-setup.ps1"'
   Pop $0
   Pop $1
   ; Capture the nested-launch result in the selected installation directory.
