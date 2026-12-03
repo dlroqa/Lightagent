@@ -74,6 +74,47 @@ def load(path):
         return json.load(handle)
 
 
+def normal_dependencies(packages, nodes, current):
+    """The active normal dependencies of a resolved package node.
+
+    Cargo metadata retains optional dependencies in ``resolve.nodes[].deps``
+    even when their feature is not selected.  Treating every such entry as
+    active makes an SBOM (and advisory path report) claim that an unlinked
+    crate ships.  The node's enabled features plus the package's feature map
+    identify which optional dependency aliases are actually activated.
+    """
+    package = packages[current]
+    node = nodes.get(current, {})
+    optional = {(dependency.get("rename") or dependency["name"]): dependency
+                for dependency in package.get("dependencies", []) if dependency.get("optional")}
+    enabled_features = set(node.get("features", []))
+    enabled_optional = set()
+    pending = list(enabled_features)
+    while pending:
+        feature = pending.pop()
+        for value in package.get("features", {}).get(feature, []):
+            # ``dep?/feature`` enables a feature only when the optional
+            # dependency was activated elsewhere; it does not activate it.
+            if "?/" in value:
+                continue
+            if value.startswith("dep:"):
+                enabled_optional.add(value[4:])
+                continue
+            name = value.split("/", 1)[0]
+            if name in package.get("features", {}) and name not in enabled_features:
+                enabled_features.add(name)
+                pending.append(name)
+            elif name in optional:
+                enabled_optional.add(name)
+    # An implicit Cargo feature has the same name as its optional dependency.
+    enabled_optional.update(enabled_features & optional.keys())
+    for dependency in node.get("deps", []):
+        if not any(kind.get("kind") is None for kind in dependency.get("dep_kinds", [])):
+            continue
+        if dependency["name"] not in optional or dependency["name"] in enabled_optional:
+            yield dependency
+
+
 def linked(metadata, root_name):
     """Packages reachable from the workspace package `root_name` through
     normal (not dev, not build) dependencies."""
@@ -86,9 +127,8 @@ def linked(metadata, root_name):
         if current in seen:
             continue
         seen.add(current)
-        for dep in nodes.get(current, {}).get("deps", []):
-            if any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
-                stack.append(dep["pkg"])
+        for dep in normal_dependencies(packages, nodes, current):
+            stack.append(dep["pkg"])
     return [packages[key] for key in sorted(seen) if key in packages]
 
 
@@ -235,9 +275,8 @@ def runtime_linked(metadata, root_name):
         if current in seen or (current in packages and is_proc_macro(packages[current])):
             continue
         seen.add(current)
-        for dep in nodes.get(current, {}).get("deps", []):
-            if any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
-                stack.append(dep["pkg"])
+        for dep in normal_dependencies(packages, nodes, current):
+            stack.append(dep["pkg"])
     return seen
 
 
@@ -465,8 +504,8 @@ def shortest_path(metadata, root_name, wanted):
                 path.append(f"{packages[current]['name']}@{packages[current]['version']}")
                 current = parent[current]
             return list(reversed(path))
-        for dep in nodes.get(current, {}).get("deps", []):
-            if dep["pkg"] not in parent and any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
+        for dep in normal_dependencies(packages, nodes, current):
+            if dep["pkg"] not in parent:
                 parent[dep["pkg"]] = current
                 queue.append(dep["pkg"])
     return None
