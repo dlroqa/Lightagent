@@ -19,9 +19,10 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn("SectionSetFlags ${SecDesktop}", self.template)
 
     def test_desktop_keeps_a_private_sidecar_install(self):
-        self.assertIn('FileOpen $2 "$PLUGINSDIR\\\\run-desktop-setup.ps1" w', self.template)
-        self.assertIn('FileWrite $2 "& $\\\"$PLUGINSDIR\\\\lightagent-desktop-setup.exe$\\\" /S /D=$INSTDIR\\\\desktop', self.template)
+        self.assertIn('FileOpen $2 "$PLUGINSDIR\\run-desktop-setup.ps1" w', self.template)
+        self.assertIn('FileWrite $2 "& $\\\"$PLUGINSDIR\\lightagent-desktop-setup.exe$\\\" /S /D=$INSTDIR\\desktop', self.template)
         self.assertIn('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File', self.template)
+        self.assertIn('-File "$PLUGINSDIR\\run-desktop-setup.ps1"', self.template)
         self.assertNotIn('powershell.exe -NoProfile -NonInteractive -Command', self.template)
         self.assertIn('desktop\\\\lightagent-desktop.exe', self.template)
         self.assertIn('desktop-install-diagnostic.txt', self.template)
