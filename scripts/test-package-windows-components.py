@@ -42,6 +42,8 @@ class WindowsComponentsContract(unittest.TestCase):
         self.assertIn('"/REMOVE_CLI_ONLY"', self.template)
         self.assertIn('StrCpy $RemoveMode "desktop"', self.template)
         self.assertIn('StrCpy $RemoveMode "cli"', self.template)
+        self.assertIn('Function un.onInit', self.template)
+        self.assertIn('suppress that handoff', self.template)
         self.assertIn('RMDir /r "$INSTDIR\\\\desktop"', self.template)
 
     def test_launcher_uses_nsi_quote_escaping(self):

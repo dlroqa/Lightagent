@@ -102,30 +102,33 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section "Uninstall"
-  ; The default is a complete uninstall. These explicit modes let managed
-  ; installs remove one public component without deleting the other.  Do this
-  ; in the uninstall section instead of un.onInit: NSIS can hand off a running
-  ; uninstaller before its section executes, which loses callback-held state.
+Function un.onInit
+  ; The standard uninstaller normally relaunches itself from a temporary copy.
+  ; Component-specific callers pass _?=$INSTDIR as their final argument to
+  ; suppress that handoff, so these selector arguments reach this process.
+  ; This is the documented NSIS pattern for an uninstaller that needs custom
+  ; silent arguments.
   StrCpy $RemoveMode ""
-  ; Read the raw command line here.  GetParameters can omit switches when
-  ; NSIS has already processed silent-uninstaller startup arguments.
-  ${GetOptions} $CMDLINE "/REMOVE_DESKTOP_ONLY" $1
+  ${GetParameters} $1
+  ClearErrors
+  ${GetOptions} $1 "/REMOVE_DESKTOP_ONLY" $2
   ${IfNot} ${Errors}
     StrCpy $RemoveMode "desktop"
   ${EndIf}
-  ${GetOptions} $CMDLINE "/REMOVE_CLI_ONLY" $1
+  ClearErrors
+  ${GetOptions} $1 "/REMOVE_CLI_ONLY" $2
   ${IfNot} ${Errors}
     ${If} $RemoveMode == "desktop"
       Abort "Choose only one component removal mode."
     ${EndIf}
     StrCpy $RemoveMode "cli"
   ${EndIf}
-  ; Temporary CI evidence: write outside $INSTDIR, since a complete uninstall
-  ; removes that directory before the smoke harness can inspect it.
-  FileOpen $2 "$LOCALAPPDATA\\lightagent-uninstall-diagnostic.txt" w
-  FileWrite $2 "parameters=$CMDLINE$\r$\nremove_mode=$RemoveMode$\r$\n"
-  FileClose $2
+FunctionEnd
+
+Section "Uninstall"
+  ; The default is a complete uninstall. These explicit modes let managed
+  ; installs remove one public component without deleting the other.  Their
+  ; selector is parsed in un.onInit, before NSIS creates the uninstall pages.
   ; The desktop component was installed in a private child directory.  If it
   ; exists, give its own Tauri uninstaller the chance to clean up first.
   ${If} $RemoveMode != "cli"
