@@ -67,6 +67,12 @@ Section /o "Lightagent Desktop" SecDesktop
   nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$setup = ''$PLUGINSDIR\\lightagent-desktop-setup.exe''; $destination = ''$INSTDIR\\desktop''; $process = Start-Process -FilePath $setup -ArgumentList @(''/S'', \"/D=$destination\") -Wait -PassThru; exit $process.ExitCode"'
   Pop $0
   Pop $1
+  ; Capture the nested-launch result in the selected installation directory.
+  ; The outer setup is normally silent, so this is the durable evidence used
+  ; by the release smoke test if the child setup fails on a native runner.
+  FileOpen $2 "$INSTDIR\\desktop-install-diagnostic.txt" w
+  FileWrite $2 "nested_setup_exit=$0$\r$\nnested_setup_output=$1$\r$\n"
+  FileClose $2
   ${If} $0 != 0
     Abort "The desktop component could not be installed (exit $0)."
   ${EndIf}

@@ -208,6 +208,10 @@ def windows(out, artifacts):
         state = shared_home(out, cli)
         result["seed_shared_home"] = state["seed"]
         result["install_desktop"] = run([setup, "/S", f"/D={root}"])
+        diagnostic = os.path.join(root, "desktop-install-diagnostic.txt")
+        if os.path.isfile(diagnostic):
+            with open(diagnostic, encoding="utf-8", errors="replace") as handle:
+                result["desktop_install_diagnostic"] = handle.read()[-4000:]
         result["upgrade_preserves_shared_home"] = preserved(
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop)
