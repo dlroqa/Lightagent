@@ -216,10 +216,18 @@ def windows(out, artifacts):
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop)
         uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
+        uninstall_diagnostic = os.path.join(os.environ["TEMP"], "lightagent-uninstall-diagnostic.txt")
+        try:
+            os.remove(uninstall_diagnostic)
+        except FileNotFoundError:
+            pass
         # NSIS consumes arguments after /S while it enables silent mode.  Put
         # the component selector first so un.onInit can see the requested
         # removal mode instead of falling back to a complete uninstall.
         result["remove_desktop_only"] = run([uninstaller, "/REMOVE_DESKTOP_ONLY", "/S"])
+        if os.path.isfile(uninstall_diagnostic):
+            with open(uninstall_diagnostic, encoding="utf-8", errors="replace") as handle:
+                result["desktop_removal_diagnostic"] = handle.read()[-4000:]
         result["cli_survives_desktop_removal"] = {"ok": os.path.isfile(cli) and not os.path.exists(desktop)}
         result["desktop_removal_preserves_shared_home"] = preserved(
             out, cli, state, "after-desktop-removal", "after removing only the desktop component")

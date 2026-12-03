@@ -117,6 +117,11 @@ Function un.onInit
     ${EndIf}
     StrCpy $RemoveMode "cli"
   ${EndIf}
+  ; Temporary CI evidence: write outside $INSTDIR, since a complete uninstall
+  ; removes that directory before the smoke harness can inspect it.
+  FileOpen $2 "$TEMP\\lightagent-uninstall-diagnostic.txt" w
+  FileWrite $2 "parameters=$0$\r$\nremove_mode=$RemoveMode$\r$\n"
+  FileClose $2
 FunctionEnd
 
 Section "Uninstall"
