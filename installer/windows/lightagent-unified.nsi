@@ -108,12 +108,13 @@ Section "Uninstall"
   ; in the uninstall section instead of un.onInit: NSIS can hand off a running
   ; uninstaller before its section executes, which loses callback-held state.
   StrCpy $RemoveMode ""
-  ${GetParameters} $0
-  ${GetOptions} $0 "/REMOVE_DESKTOP_ONLY" $1
+  ; Read the raw command line here.  GetParameters can omit switches when
+  ; NSIS has already processed silent-uninstaller startup arguments.
+  ${GetOptions} $CMDLINE "/REMOVE_DESKTOP_ONLY" $1
   ${IfNot} ${Errors}
     StrCpy $RemoveMode "desktop"
   ${EndIf}
-  ${GetOptions} $0 "/REMOVE_CLI_ONLY" $1
+  ${GetOptions} $CMDLINE "/REMOVE_CLI_ONLY" $1
   ${IfNot} ${Errors}
     ${If} $RemoveMode == "desktop"
       Abort "Choose only one component removal mode."
@@ -123,7 +124,7 @@ Section "Uninstall"
   ; Temporary CI evidence: write outside $INSTDIR, since a complete uninstall
   ; removes that directory before the smoke harness can inspect it.
   FileOpen $2 "$LOCALAPPDATA\\lightagent-uninstall-diagnostic.txt" w
-  FileWrite $2 "parameters=$0$\r$\nremove_mode=$RemoveMode$\r$\n"
+  FileWrite $2 "parameters=$CMDLINE$\r$\nremove_mode=$RemoveMode$\r$\n"
   FileClose $2
   ; The desktop component was installed in a private child directory.  If it
   ; exists, give its own Tauri uninstaller the chance to clean up first.
