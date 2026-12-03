@@ -110,6 +110,11 @@ Section "Uninstall"
       ${If} $0 != 0
         Abort "The desktop component could not be removed (exit $0)."
       ${EndIf}
+    ; Tauri's uninstaller can legitimately retain its own executable during
+    ; its self-removal handoff.  This manager owns the private component
+    ; directory, so remove that directory after the child has exited rather
+    ; than leaving a successful-but-incomplete desktop removal behind.
+    RMDir /r "$INSTDIR\\desktop"
   ${EndIf}
   ${If} $RemoveMode != "desktop"
     Delete "$INSTDIR\\cli\\lightagent.exe"
