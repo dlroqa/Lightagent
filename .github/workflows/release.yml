@@ -246,9 +246,25 @@ jobs:
                 exit $process.ExitCode
               '
               test -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not install its executable" >&2; exit 1; }
-              # The outer installer owns removal of this private directory.
-              # Do not mistake Tauri's self-removal handoff for a guarantee
-              # that the child's executable is already gone.
+            # Undo the probe through its own uninstaller before deleting any
+            # remaining files.  The Tauri setup records its installation in
+            # the registry; merely deleting the probe directory would leave
+            # that registration behind and make the real nested installation
+            # look like an upgrade of a missing application.  Its uninstaller
+            # can retain itself during the self-removal handoff, so clear the
+            # private probe directory afterwards without treating that residue
+            # as a failed unregister.
+            export LIGHTAGENT_TAURI_UNINSTALLER="$(cygpath -w "$probe/uninstall.exe")"
+            powershell.exe -NoProfile -NonInteractive -Command '
+              $uninstaller = $env:LIGHTAGENT_TAURI_UNINSTALLER
+              if (-not (Test-Path -LiteralPath $uninstaller)) { exit 1 }
+              $process = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -PassThru
+              if (-not $process.WaitForExit(300000)) {
+                Stop-Process -Id $process.Id -Force
+                exit 124
+              }
+              exit $process.ExitCode
+            '
               rm -rf "$probe"
               bash scripts/package-windows-components.sh "$nsis" ".lightagent-installer-payload/lightagent$ext" dist-installers
               ;;

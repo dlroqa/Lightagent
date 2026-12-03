@@ -10,6 +10,7 @@ class WindowsComponentsContract(unittest.TestCase):
     def setUp(self):
         self.template = (ROOT / "installer/windows/lightagent-unified.nsi").read_text()
         self.script = (ROOT / "scripts/package-windows-components.sh").read_text()
+        self.workflow = (ROOT / ".github/workflows/release.yml").read_text()
 
     def test_has_real_component_selection(self):
         self.assertIn("MUI_PAGE_COMPONENTS", self.template)
@@ -39,6 +40,13 @@ class WindowsComponentsContract(unittest.TestCase):
     def test_launcher_uses_nsi_quote_escaping(self):
         self.assertIn('FileWrite $0 "@echo off$\\r$\\n$\\\"%~dp0lightagent.exe$\\\" %*$\\r$\\n"', self.template)
         self.assertNotIn('\\"%~dp0lightagent.exe\\"', self.template)
+
+    def test_tauri_preflight_unregisters_before_deleting_its_probe(self):
+        uninstall = 'export LIGHTAGENT_TAURI_UNINSTALLER="$(cygpath -w "$probe/uninstall.exe")"'
+        cleanup = 'rm -rf "$probe"'
+        self.assertIn(uninstall, self.workflow)
+        self.assertIn('Start-Process -FilePath $uninstaller -ArgumentList @("/S")', self.workflow)
+        self.assertLess(self.workflow.index(uninstall), self.workflow.rindex(cleanup))
 
 if __name__ == "__main__":
     unittest.main()
