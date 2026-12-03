@@ -64,7 +64,9 @@ Section /o "Lightagent Desktop" SecDesktop
   ; same argument vector in the release preflight; passing it through NSIS's
   ; ExecWait command-line parser caused the nested setup to exit 2 even though
   ; the exact setup succeeds when started natively.
-  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$setup = ''$PLUGINSDIR\\lightagent-desktop-setup.exe''; $destination = ''$INSTDIR\\desktop''; $process = Start-Process -FilePath $setup -ArgumentList @(''/S'', \"/D=$destination\") -Wait -PassThru; exit $process.ExitCode"'
+  ; $$ emits a literal dollar sign in the PowerShell program rather than
+  ; allowing NSIS to interpret its variable name while compiling the setup.
+  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$$setup = ''$PLUGINSDIR\\lightagent-desktop-setup.exe''; $$destination = ''$INSTDIR\\desktop''; $$process = Start-Process -FilePath $$setup -ArgumentList @(''/S'', \"/D=$$destination\") -Wait -PassThru; exit $$process.ExitCode"'
   Pop $0
   Pop $1
   ; Capture the nested-launch result in the selected installation directory.
