@@ -30,6 +30,7 @@ class InstallerModeE2eTests(unittest.TestCase):
     def test_outer_runner_proves_upgrade_and_component_removal_preserve_data(self):
         self.assertIn('upgrade_preserves_shared_home', SMOKE)
         self.assertIn('desktop_removal_preserves_shared_home', SMOKE)
+        self.assertIn('lightagent-*-macos-*-unified.pkg', SMOKE)
         self.assertIn('remove_desktop_only', SMOKE)
         self.assertIn('cli_survives_desktop_removal', SMOKE)
         self.assertIn('[uninstaller, "/S", "/REMOVE_DESKTOP_ONLY", f"_?={root}"]', SMOKE)

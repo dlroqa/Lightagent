@@ -153,7 +153,10 @@ def macos_desktop_binary(result):
 
 
 def macos(out, artifacts):
-    pkg = require_one(os.path.join(artifacts, "lightagent-*-macos-unified.pkg"))
+    # Each native macOS runner produces one architecture-specific package.
+    # Keep the architecture in the match so its release artifact cannot collide
+    # with the other runner's package during checksum collection.
+    pkg = require_one(os.path.join(artifacts, "lightagent-*-macos-*-unified.pkg"))
     result = {"platform": "macos", "artifacts": [os.path.basename(pkg)]}
     cli = "/usr/local/bin/lightagent"
     app_root = "/Applications/Lightagent.app"
