@@ -216,7 +216,7 @@ def windows(out, artifacts):
             out, cli, state, "after-mode-upgrade", "after CLI-only to Desktop + CLI upgrade")
         result["desktop_and_cli"] = mode(os.path.join(out, "desktop-and-cli"), "desktop-and-cli", cli, desktop)
         uninstaller = os.path.join(root, "Uninstall-Lightagent.exe")
-        uninstall_diagnostic = os.path.join(os.environ["TEMP"], "lightagent-uninstall-diagnostic.txt")
+        uninstall_diagnostic = os.path.join(os.environ["LOCALAPPDATA"], "lightagent-uninstall-diagnostic.txt")
         try:
             os.remove(uninstall_diagnostic)
         except FileNotFoundError:
