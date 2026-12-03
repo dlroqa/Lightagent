@@ -32,6 +32,8 @@ class InstallerModeE2eTests(unittest.TestCase):
         self.assertIn('desktop_removal_preserves_shared_home', SMOKE)
         self.assertIn('remove_desktop_only', SMOKE)
         self.assertIn('cli_survives_desktop_removal', SMOKE)
+        self.assertIn('[uninstaller, "/REMOVE_DESKTOP_ONLY", "/S"]', SMOKE)
+        self.assertIn('[uninstaller, "/REMOVE_CLI_ONLY", "/S"]', SMOKE)
         self.assertIn('user_data.py', SMOKE)
 
 
