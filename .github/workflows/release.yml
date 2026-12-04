@@ -111,15 +111,192 @@ jobs:
       - run: bash ./scripts/smoke-lightagent-package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: lightagent-${{ matrix.label }}
+          name: lightagent-cli-${{ matrix.label }}
           if-no-files-found: error
           path: dist-cli/lightagent-*
+
+  desktop-installers:
+    # The desktop is a separate product package but it is released from the
+    # same source revision as the CLI.  It deliberately builds its own
+    # sidecar: the desktop host must never find its runtime through PATH.
+    name: desktop installers (${{ matrix.label }})
+    needs: gate
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, label: macos-arm64, triple: aarch64-apple-darwin, arch: arm64, macos_min: '11.0', bundles: app }
+          - { os: macos-15-intel, label: macos-x64, triple: x86_64-apple-darwin, arch: x86_64, macos_min: '10.14', bundles: app }
+          - { os: windows-latest, label: windows-x64, triple: x86_64-pc-windows-msvc, arch: x86_64, bundles: nsis }
+          - { os: ubuntu-22.04, label: linux-x64, triple: x86_64-unknown-linux-gnu, arch: x86_64, bundles: deb }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Desktop smoke-test dependency
+        run: python -m pip install psutil==7.1.0
+      - name: Windows selectable-installer compiler
+        if: runner.os == 'Windows'
+        run: |
+          choco install nsis --no-progress -y
+          # Chocolatey changes the machine PATH, not this already-running
+          # workflow process. Make NSIS available to the following Bash step.
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - name: Runner architecture
+        env:
+          WANT_ARCH: ${{ matrix.arch }}
+          WANT_TRIPLE: ${{ matrix.triple }}
+        run: |
+          arch="$(uname -m)"
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          [ "$arch" = "$WANT_ARCH" ] || { echo "runner is $arch, expected $WANT_ARCH" >&2; exit 1; }
+          [ "$host" = "$WANT_TRIPLE" ] || { echo "rustc host is $host, expected $WANT_TRIPLE" >&2; exit 1; }
+          if [ "$(uname -s)" = Darwin ]; then
+            [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 0 ] || { echo "running under Rosetta" >&2; exit 1; }
+            if [ "$WANT_ARCH" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then
+              echo "an Apple silicon machine cannot stand in for Intel" >&2; exit 1
+            fi
+          fi
+      - name: macOS deployment target
+        if: matrix.macos_min
+        run: echo "MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_min }}" >> "$GITHUB_ENV"
+      - name: Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 imagemagick
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      # The selectable Linux CLI package ships the normal Web UI in
+      # frontend/dist, while the desktop bundle consumes dist-desktop.
+      # Build both rather than letting the component packager read a missing
+      # directory after a desktop-only build.
+      - run: npm run build --prefix frontend
+      - run: npm run build:desktop --prefix frontend
+      - name: Build the matching CLI and stage the private desktop sidecar
+        run: |
+          cargo build --locked --release -p lightagent
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
+          mkdir -p desktop/src-tauri/binaries
+          cp "target/release/lightagent$ext" "desktop/src-tauri/binaries/lightagent-sidecar-$triple$ext"
+          # Tauri consumes the staged sidecar while bundling. Preserve the
+          # separately selectable public CLI from its authoritative output
+          # before that operation, under the exact NSIS payload basename.
+          # Keep it inside the checkout: the temporary runner directory is
+          # also used by the Tauri/Node tooling and was removed before NSIS
+          # consumed the payload in the native Windows job.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p .lightagent-installer-payload
+            cp "target/release/lightagent.exe" .lightagent-installer-payload/lightagent.exe
+          fi
+          (cd desktop && npx --yes @tauri-apps/cli@2.12.3 icon ../icon/LightagentLogo.png -o src-tauri/icons)
+      - name: Build desktop bundles
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.12.3 build --ci --bundles ${{ matrix.bundles }}
+      - name: Produce selected installer artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist-installers
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
+          version="$(sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1)"
+          case "$RUNNER_OS" in
+            macOS)
+              app="$(find desktop/target/release/bundle/macos -maxdepth 1 -name '*.app' -type d -print -quit)"
+              bash scripts/macos-unified-installer.sh --app "$app" --cli "target/release/lightagent" --version "$version" --out dist-installers
+              ;;
+            Linux)
+              deb="$(find desktop/target/release/bundle/deb -name '*.deb' -type f -print -quit)"
+              bash scripts/package-linux-components.sh "$deb" target/release/lightagent frontend/dist dist-installers
+              ;;
+            Windows)
+              nsis="$(find desktop/target/release/bundle/nsis -name '*.exe' -type f -print -quit)"
+              test -n "$nsis"
+              test -f scripts/package-windows-components.sh || { echo "missing required selectable Windows installer builder" >&2; exit 1; }
+              test -s .lightagent-installer-payload/lightagent$ext || { echo "preserved Windows CLI payload is missing after desktop bundling" >&2; exit 1; }
+              # Prove the exact Tauri setup can install into an isolated path
+              # before nesting it. This separates a Tauri-package problem from
+              # an outer-installer invocation problem in the release evidence.
+              probe="$RUNNER_TEMP/lightagent-tauri-installer-probe"
+              rm -rf "$probe"
+              # Invoke the Windows executable through PowerShell, rather than
+              # Git Bash: MSYS path conversion can alter NSIS's special /D=
+              # argument.  A bounded native process makes that distinction
+              # observable without consuming the complete job allowance.
+              export LIGHTAGENT_TAURI_SETUP="$(cygpath -w "$nsis")"
+              export LIGHTAGENT_TAURI_PROBE="$(cygpath -w "$probe")"
+              powershell.exe -NoProfile -NonInteractive -Command '
+                $setup = $env:LIGHTAGENT_TAURI_SETUP
+                $destination = $env:LIGHTAGENT_TAURI_PROBE
+                $process = Start-Process -FilePath $setup -ArgumentList @("/S", "/D=$destination") -PassThru
+                if (-not $process.WaitForExit(300000)) {
+                  Stop-Process -Id $process.Id -Force
+                  exit 124
+                }
+                exit $process.ExitCode
+              '
+              test -f "$probe/lightagent-desktop.exe" || { echo "Tauri desktop setup did not install its executable" >&2; exit 1; }
+            # Undo the probe through its own uninstaller before deleting any
+            # remaining files.  The Tauri setup records its installation in
+            # the registry; merely deleting the probe directory would leave
+            # that registration behind and make the real nested installation
+            # look like an upgrade of a missing application.  Its uninstaller
+            # can retain itself during the self-removal handoff, so clear the
+            # private probe directory afterwards without treating that residue
+            # as a failed unregister.
+            export LIGHTAGENT_TAURI_UNINSTALLER="$(cygpath -w "$probe/uninstall.exe")"
+            powershell.exe -NoProfile -NonInteractive -Command '
+              $uninstaller = $env:LIGHTAGENT_TAURI_UNINSTALLER
+              if (-not (Test-Path -LiteralPath $uninstaller)) { exit 1 }
+              $process = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -PassThru
+              if (-not $process.WaitForExit(300000)) {
+                Stop-Process -Id $process.Id -Force
+                exit 124
+              }
+              exit $process.ExitCode
+            '
+              rm -rf "$probe"
+              bash scripts/package-windows-components.sh "$nsis" ".lightagent-installer-payload/lightagent$ext" dist-installers
+              ;;
+          esac
+      - name: Verify installer-mode contracts
+        run: |
+          python3 scripts/test-package-linux-components.py
+          python3 scripts/test-macos-unified-installer.py
+          [ ! -f scripts/test-package-windows-components.py ] || python3 scripts/test-package-windows-components.py
+      - name: Install and exercise each selected installer mode
+        run: |
+          python3 desktop/e2e/unified_installer_smoke.py "$RUNNER_TEMP/unified-installer-smoke" dist-installers | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unified-installer-smoke-${{ matrix.label }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/unified-installer-smoke/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lightagent-desktop-${{ matrix.label }}
+          if-no-files-found: error
+          path: dist-installers/lightagent-*
 
   # Runs for dry runs and releases alike, so a dry run's SHA256SUMS is the
   # file a release would attach.
   checksums:
     name: checksums
-    needs: build
+    # Both build matrices upload release assets.  Do not allow this job to
+    # start after only the CLI matrix: artifact downloads are a snapshot, so
+    # doing that could produce an incomplete SHA256SUMS file.
+    needs: [build, desktop-installers]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -131,9 +308,10 @@ jobs:
       - name: Checksums
         working-directory: release-assets
         env:
-          # One archive per build matrix entry; test-release-gate.py keeps
-          # the two equal.
-          PACKAGES: 4
+          # Four CLI archives, two selectable macOS .pkg files, one selected
+          # Windows installer, and Linux's CLI and desktop component debs.
+          # The static release-gate test keeps this exact asset contract.
+          PACKAGES: 9
         run: |
           ls -l
           count="$(ls lightagent-* | wc -l | tr -d ' ')"
@@ -148,7 +326,7 @@ jobs:
 
   publish:
     name: draft GitHub release
-    needs: [gate, build, checksums]
+    needs: [gate, build, desktop-installers, checksums]
     if: needs.gate.outputs.publish == 'true' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

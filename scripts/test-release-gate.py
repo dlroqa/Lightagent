@@ -170,6 +170,7 @@ class WorkflowShapeTests(unittest.TestCase):
         )
         self.assertIn("gate", publish["needs"])
         self.assertIn("build", publish["needs"])
+        self.assertIn("desktop-installers", publish["needs"])
         self.assertIn("checksums", publish["needs"])
 
     def test_no_other_job_depends_on_publish(self):
@@ -192,7 +193,7 @@ class WorkflowShapeTests(unittest.TestCase):
 
     def test_dry_runs_still_build_and_checksum(self):
         # Neither depends on the gate's answer, only on the gate succeeding.
-        for name in ("build", "checksums"):
+        for name in ("build", "desktop-installers", "checksums"):
             self.assertNotIn("if", self.jobs[name], name)
         self.assertIn("sha256sum", self.steps_text("checksums"))
         self.assertIn("release-SHA256SUMS", self.steps_text("checksums"))
@@ -251,9 +252,45 @@ class WorkflowShapeTests(unittest.TestCase):
         self.assertIn('"$GITHUB_ENV"', step["run"])
 
     def test_checksums_require_every_package(self):
+        # Checksums downloads artifacts from both matrices.  GitHub's artifact
+        # download action only sees artifacts uploaded before this job starts,
+        # so depending on just build would make the desktop assets racy.
+        self.assertEqual(
+            self.jobs["checksums"]["needs"],
+            ["build", "desktop-installers"],
+        )
         (step,) = [s for s in self.jobs["checksums"]["steps"] if s.get("name") == "Checksums"]
-        self.assertEqual(int(step["env"]["PACKAGES"]), len(self.matrix()))
+        # Four standalone CLI archives, two selectable macOS packages, a
+        # selected Windows installer, and Linux's CLI/desktop debs. Keep this
+        # deliberate asset contract in sync with release.yml rather than
+        # allowing a partial desktop release.
+        self.assertEqual(int(step["env"]["PACKAGES"]), len(self.matrix()) + 5)
         self.assertIn('"$count" = "$PACKAGES"', step["run"])
+
+    def test_desktop_installers_are_built_and_checked_per_platform(self):
+        job = self.jobs["desktop-installers"]
+        self.assertEqual(job["needs"], "gate")
+        self.assertIs(job["strategy"]["fail-fast"], False)
+        self.assertEqual(
+            {entry["triple"] for entry in job["strategy"]["matrix"]["include"]},
+            {entry["triple"] for entry in self.matrix()},
+        )
+        steps = self.steps_text("desktop-installers")
+        for required in (
+            # The CLI component includes frontend/dist; build:desktop alone
+            # creates dist-desktop and leaves the Linux packager without it.
+            "npm run build --prefix frontend",
+            "npm run build:desktop --prefix frontend",
+            "package-linux-components.sh",
+            "macos-unified-installer.sh",
+            "package-windows-components.sh",
+            "test-package-linux-components.py",
+            "test-macos-unified-installer.py",
+            "unified_installer_smoke.py",
+            "unified-installer-smoke-${{ matrix.label }}",
+            "lightagent-sidecar",
+        ):
+            self.assertIn(required, steps)
 
     def test_every_released_platform_runs_the_full_check(self):
         # check.yml's `check` job (fmt, clippy, workspace tests, web build,

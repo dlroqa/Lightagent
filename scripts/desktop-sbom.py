@@ -53,18 +53,66 @@ MPL = re.compile(r"\bMPL-2\.0\b")
 REVIEWED_WARNINGS = {
     "RUSTSEC-2024-0370": "reviewed: build time only (procedural macros of the GTK 3 bindings, Linux); no maintained release to move to",
     "RUSTSEC-2024-0429": "reviewed: fixed only in glib 0.20, which the GTK 3 bindings Tauri 2 uses on Linux cannot take; call sites: --advisory-paths",
+    "RUSTSEC-2026-0543": "reviewed: Cargo.lock records chrono only as an inactive optional serde_with dependency; --advisory-paths fails if it becomes reachable",
 }
 # Each advisory's crate, and what a call of its affected code looks like.
 ADVISORY_CODE = [
-    ("RUSTSEC-2024-0429", "glib", re.compile(r"\b(VariantStrIter|array_iter_str)\b")),
-    ("RUSTSEC-2024-0370", "proc-macro-error", None),
-    ("RUSTSEC-2026-0386", "tokio", re.compile(r"\bAsyncFd\s*::\s*(new|with_interest|try_new|try_with_interest)\b")),
+    ("RUSTSEC-2024-0429", "glib", re.compile(r"\b(VariantStrIter|array_iter_str)\b"), False),
+    ("RUSTSEC-2024-0370", "proc-macro-error", None, False),
+    ("RUSTSEC-2026-0386", "tokio", re.compile(r"\bAsyncFd\s*::\s*(new|with_interest|try_new|try_with_interest)\b"), False),
+    # Cargo records optional dependencies in Cargo.lock.  chrono is optional
+    # in serde_with (pulled by tauri-utils), but no desktop target enables the
+    # serde_with chrono feature.  This is a constrained exception: fail the
+    # workflow immediately if a future Tauri or feature change makes it part
+    # of any linked desktop graph.
+    ("RUSTSEC-2026-0543", "chrono", None, True),
 ]
 
 
 def load(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def normal_dependencies(packages, nodes, current):
+    """The active normal dependencies of a resolved package node.
+
+    Cargo metadata retains optional dependencies in ``resolve.nodes[].deps``
+    even when their feature is not selected.  Treating every such entry as
+    active makes an SBOM (and advisory path report) claim that an unlinked
+    crate ships.  The node's enabled features plus the package's feature map
+    identify which optional dependency aliases are actually activated.
+    """
+    package = packages[current]
+    node = nodes.get(current, {})
+    optional = {(dependency.get("rename") or dependency["name"]): dependency
+                for dependency in package.get("dependencies", []) if dependency.get("optional")}
+    enabled_features = set(node.get("features", []))
+    enabled_optional = set()
+    pending = list(enabled_features)
+    while pending:
+        feature = pending.pop()
+        for value in package.get("features", {}).get(feature, []):
+            # ``dep?/feature`` enables a feature only when the optional
+            # dependency was activated elsewhere; it does not activate it.
+            if "?/" in value:
+                continue
+            if value.startswith("dep:"):
+                enabled_optional.add(value[4:])
+                continue
+            name = value.split("/", 1)[0]
+            if name in package.get("features", {}) and name not in enabled_features:
+                enabled_features.add(name)
+                pending.append(name)
+            elif name in optional:
+                enabled_optional.add(name)
+    # An implicit Cargo feature has the same name as its optional dependency.
+    enabled_optional.update(enabled_features & optional.keys())
+    for dependency in node.get("deps", []):
+        if not any(kind.get("kind") is None for kind in dependency.get("dep_kinds", [])):
+            continue
+        if dependency["name"] not in optional or dependency["name"] in enabled_optional:
+            yield dependency
 
 
 def linked(metadata, root_name):
@@ -79,9 +127,8 @@ def linked(metadata, root_name):
         if current in seen:
             continue
         seen.add(current)
-        for dep in nodes.get(current, {}).get("deps", []):
-            if any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
-                stack.append(dep["pkg"])
+        for dep in normal_dependencies(packages, nodes, current):
+            stack.append(dep["pkg"])
     return [packages[key] for key in sorted(seen) if key in packages]
 
 
@@ -228,9 +275,8 @@ def runtime_linked(metadata, root_name):
         if current in seen or (current in packages and is_proc_macro(packages[current])):
             continue
         seen.add(current)
-        for dep in nodes.get(current, {}).get("deps", []):
-            if any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
-                stack.append(dep["pkg"])
+        for dep in normal_dependencies(packages, nodes, current):
+            stack.append(dep["pkg"])
     return seen
 
 
@@ -458,8 +504,8 @@ def shortest_path(metadata, root_name, wanted):
                 path.append(f"{packages[current]['name']}@{packages[current]['version']}")
                 current = parent[current]
             return list(reversed(path))
-        for dep in nodes.get(current, {}).get("deps", []):
-            if dep["pkg"] not in parent and any(kind.get("kind") is None for kind in dep.get("dep_kinds", [])):
+        for dep in normal_dependencies(packages, nodes, current):
+            if dep["pkg"] not in parent:
                 parent[dep["pkg"]] = current
                 queue.append(dep["pkg"])
     return None
@@ -492,12 +538,18 @@ def advisory_paths(metadata_dir):
     binary or only used at build time, and the call sites of its affected
     code in every crate the binary is built from (exact locked versions)."""
     lines = ["### Advisory crates: dependency paths and call sites (exact versions)"]
-    for advisory, crate, pattern in ADVISORY_CODE:
+    failed = []
+    for advisory, crate, pattern, must_be_unreachable in ADVISORY_CODE:
         for target in TARGETS:
             for workspace, binary in (("desktop", "lightagent-desktop"), ("root", "lightagent")):
+                if must_be_unreachable and workspace != "desktop":
+                    continue
                 metadata = load(os.path.join(metadata_dir, f"{workspace}-{target}.json"))
                 path = shortest_path(metadata, binary, crate)
                 if not path:
+                    continue
+                if must_be_unreachable:
+                    failed.append(f"{advisory} {crate} is reachable in `{binary}` for `{target}`: {' > '.join(path)}")
                     continue
                 packages = {p["id"]: p for p in metadata["packages"]}
                 in_binary = runtime_linked(metadata, binary)
@@ -508,8 +560,12 @@ def advisory_paths(metadata_dir):
                              f"{'in the binary' if built_in else 'build time only'}; path {' > '.join(path)}"
                              + (f"; call sites of the affected code: {len(sites)}" if pattern else ""))
                 lines += [f"  - {site}" for site in sites[:20]]
+    if failed:
+        lines += [f"- FAILED {item}" for item in failed]
+    else:
+        lines.append("- RUSTSEC-2026-0543 chrono is absent from every linked desktop target graph (inactive optional serde_with dependency).")
     print("\n".join(lines))
-    return 0
+    return 1 if failed else 0
 
 
 def main():

@@ -51,21 +51,36 @@ fn start(home: &Path) -> Runtime {
         .env("LIGHTAGENT_HOME", home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("start lightagent serve --desktop");
     let mut lifeline = child.stdin.take().expect("stdin");
     writeln!(lifeline, "{KEY}").expect("key");
     lifeline.flush().expect("flush");
     let stdout = child.stdout.take().expect("stdout");
+    let stderr = child.stderr.take().expect("stderr");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
         let _ = BufReader::new(stdout).read_line(&mut line);
         let _ = tx.send(line);
     });
+    let (stderr_tx, stderr_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = BufReader::new(stderr).read_to_string(&mut text);
+        let _ = stderr_tx.send(text);
+    });
     let line = rx.recv_timeout(Duration::from_secs(60)).expect("handshake");
-    let handshake: Value = serde_json::from_str(&line).expect("handshake JSON");
+    let handshake: Value = serde_json::from_str(&line).unwrap_or_else(|error| {
+        // If startup failed before the JSON handshake, its stderr is the only
+        // useful diagnostic.  In particular, constrained runners can deny a
+        // loopback bind; reporting that is much clearer than a bare JSON EOF.
+        let stderr = stderr_rx
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap_or_default();
+        panic!("handshake JSON ({error}); server stderr: {stderr}");
+    });
     let addr = handshake["addr"].as_str().expect("addr").to_owned();
     Runtime {
         child,
@@ -459,21 +474,23 @@ fn a_check_connects_only_on_request_lists_tools_and_changes_nothing() {
         let checked = parsed(&raw);
         assert_eq!(checked["ok"], false, "{checked}");
         assert!(checked["error"].is_string(), "{checked}");
-        let pid = std::fs::read_to_string(&pidfile).expect("the check started the server");
-        let pid = pid.trim().to_owned();
+        let pid = std::fs::read_to_string(&pidfile)
+            .expect("the check started the server")
+            .trim()
+            .parse::<i32>()
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+            .expect("the check wrote a valid process ID");
         let deadline = std::time::Instant::now() + Duration::from_secs(15);
         loop {
-            let state = Command::new("ps")
-                .args(["-o", "stat=", "-p", &pid])
-                .output()
-                .expect("ps");
-            let state = String::from_utf8_lossy(&state.stdout).trim().to_owned();
-            if state.is_empty() || state.starts_with('Z') {
-                break;
+            match rustix::process::test_kill_process(pid) {
+                Err(rustix::io::Errno::SRCH) => break,
+                Ok(()) => {}
+                Err(error) => panic!("could not inspect the checked server process: {error}"),
             }
             assert!(
                 std::time::Instant::now() < deadline,
-                "the server process {pid} is still running ({state})"
+                "the server process {pid} is still running"
             );
             std::thread::sleep(Duration::from_millis(100));
         }
